@@ -1,0 +1,74 @@
+# Architecture
+
+## Components
+
+```
+                 TWSE / TPEx open data           TWSE MIS (delayed quotes)
+                          │                                 │
+              (weekdays 07:30 UTC)                (every 10 s, Taipei trading hours)
+                          ▼                                 ▼
+ ┌────────────── CronJob stock-demo-daily ─────┐   ┌── Deployment stock-demo-live ──┐
+ │ init: python -m stockdemo.export daily      │   │ python -m stockdemo.live        │
+ │        → CSVs in an emptyDir (/work)        │   │ GET /metrics, GET /healthz :8000│
+ │ main: psql -f schema.sql -f load.sql        │   └───────────────┬─────────────────┘
+ └──────────────────────┬──────────────────────┘                   │ ServiceMonitor (30 s)
+                        ▼                                          ▼
+          StatefulSet stock-demo-pg (Postgres 17)            Prometheus
+                        │                                          │
+                        └──────────────► Grafana ◄─────────────────┘
+                              datasource uid tw-stock-pg   datasource uid prometheus
+```
+
+| Part | Code | Runs as |
+|---|---|---|
+| Parsers | `stockdemo/parse.py` | library: raw JSON → normalized rows (no network) |
+| HTTP | `stockdemo/fetch.py` | `urllib` GET, 20 s timeout, one retry, demo User-Agent |
+| Exporter | `stockdemo/export.py` | `daily` (CronJob) and `backfill` (one-off Job) → CSV files |
+| Loader | `sql/schema.sql`, `sql/load.sql` | `psql` from the CSV directory; idempotent upserts |
+| Live poller | `stockdemo/live.py` | Deployment; Prometheus text on port 8000 |
+| Config | `stockdemo/config.py` | `STOCKDEMO_TICKERS` |
+| Dashboard | `dashboards/tw-stock-demo.json` | Grafana 12 JSON |
+
+The app has no third-party Python dependencies. It needs no custom image: the code ships as a ConfigMap
+(`configMapGenerator` in the root `kustomization.yaml`), mounted at `/app` (Python files under `/app/stockdemo/`, SQL files at `/app/*.sql`) with `PYTHONPATH=/app`, into the
+pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine` image's `psql`.
+
+## Data flow
+
+1. **Daily (CronJob `stock-demo-daily`, `30 7 * * 1-5` UTC = 15:30 Taipei):** the exporter reads `STOCK_DAY_ALL` for
+   prices and the latest trade date, then `BWIBBU_ALL` (valuation) and `T86` (institutional flows) for that date, and the
+   TPEx daily close for `otc` stocks. It writes `bars.csv`, `valuation.csv`, `flows.csv` and `tickers.csv`. Then `psql`
+   creates the tables if needed and upserts each CSV through a temporary staging table.
+2. **Backfill (Job `stock-demo-backfill`, run once):** month by month for the last N months (default 6), TWSE
+   `STOCK_DAY` per listed stock, at least 3 s apart; OTC stocks and failed months fall back to FinMind. It writes
+   prices only (the other CSVs are header-only so the same loader runs).
+3. **Live:** one MIS request per cycle for all stocks, only Mon–Fri 09:00–13:35 Asia/Taipei. Outside those hours the
+   poller makes no calls and keeps serving the last values.
+
+## Failure behaviour
+
+| Failure | Result |
+|---|---|
+| `STOCK_DAY_ALL` fails | `export daily` exits 2; the Job fails and nothing is loaded |
+| `BWIBBU_ALL`, `T86` or TPEx fails | that CSV is header-only, the rest load, exit 0 (message on stderr) |
+| A TWSE backfill month fails | that month comes from FinMind instead |
+| An MIS poll fails | `tw_stock_poll_errors_total` goes up, old values stay, the interval doubles up to 120 s, reset on success |
+| A quote has no trade yet (`z` is `-`) | no `tw_stock_last_price` sample for that stock (never the best-bid fallback `pz`) |
+
+## Kubernetes objects
+
+Everything is in namespace `stock-demo` (render with `kubectl kustomize .`):
+
+| Object | Name | Notes |
+|---|---|---|
+| Namespace | `stock-demo` | |
+| StatefulSet + Service | `stock-demo-pg` | Postgres 17, 1 replica, 2 Gi PVC, uid 70, `fsGroup: 70`, `PGDATA` in a subdirectory |
+| CronJob | `stock-demo-daily` | `concurrencyPolicy: Forbid`, `timeZone: Etc/UTC` |
+| Job | `stock-demo-backfill` | same shape as the CronJob's pod |
+| Deployment + Service | `stock-demo-live` | port `metrics` 8000 |
+| ServiceMonitor | `stock-demo-live` | label `release: kube-prometheus-stack`, every 30 s |
+| ConfigMap | `stock-demo-app-<hash>` | generated from `stockdemo/*.py` and `sql/*.sql` |
+
+Every container runs non-root with `allowPrivilegeEscalation: false`, requests and limits. No pod mounts a
+ServiceAccount token. There is no ClusterRole. The database password comes from Secret `stock-demo-pg` (key
+`password`), which this repo does not create: M2 adds an ExternalSecret that syncs it from Vault.
