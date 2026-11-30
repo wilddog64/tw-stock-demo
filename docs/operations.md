@@ -1,0 +1,62 @@
+# Operations
+
+## Run locally
+
+Export today's data (needs internet; writes four CSVs):
+
+    python3 -m stockdemo.export daily --out out
+
+Backfill the last N months (default 6). It is slow on purpose: at least 3 s between TWSE requests.
+
+    python3 -m stockdemo.export backfill --out out --months 3
+
+Load into any Postgres from the CSV directory (the loader reads the CSVs by relative path):
+
+    cd out && psql -v ON_ERROR_STOP=1 -f ../sql/schema.sql -f ../sql/load.sql
+
+Serve live metrics (port 8000). Outside Taipei trading hours it makes no calls, so prices only appear on weekdays
+09:00–13:35 Taipei (17:00–21:35 Pacific, Sunday to Thursday, in winter).
+
+    STOCKDEMO_POLL_SECONDS=10 python3 -m stockdemo.live
+    curl -s localhost:8000/metrics | grep tw_stock
+
+## Configuration
+
+| Variable | Default | Used by |
+|---|---|---|
+| `STOCKDEMO_TICKERS` | `2330:tse,2317:tse,2454:tse,0050:tse,6488:otc` | exporter and poller; codes must be alphanumeric, market `tse` or `otc` |
+| `STOCKDEMO_POLL_SECONDS` | `10` (minimum 5) | poller |
+
+## Deploy on a cluster
+
+Requirements: kube-prometheus-stack (for the ServiceMonitor and Grafana), a default StorageClass, and a Secret
+`stock-demo-pg` with key `password` in namespace `stock-demo`.
+
+    kubectl kustomize .            # review what will be created
+    kubectl apply -k .             # namespace, Postgres, CronJob, backfill Job, live poller
+
+Then add a Grafana Postgres datasource with uid `tw-stock-pg` (host `stock-demo-pg.stock-demo:5432`, database and user
+`stockdemo`), and import `dashboards/tw-stock-demo.json`.
+
+On the hub cluster this is M2's job: an ArgoCD app pointing at the repo root, an ExternalSecret that syncs the password
+from Vault, and the datasource and dashboard provisioned through the Grafana sidecars. Do not apply by hand there.
+
+## Day-to-day
+
+| Task | Command |
+|---|---|
+| Run the daily load now | `kubectl -n stock-demo create job --from=cronjob/stock-demo-daily daily-manual` |
+| Re-run the backfill | delete and re-create Job `stock-demo-backfill` (Jobs cannot be restarted) |
+| Check a load | `kubectl -n stock-demo logs job/<name> -c export` and `-c load` |
+| Row counts | `kubectl -n stock-demo exec stock-demo-pg-0 -- psql -U stockdemo -d stockdemo -c 'select count(*) from daily_bar'` |
+| Live metrics | `kubectl -n stock-demo port-forward svc/stock-demo-live 8000` then `curl localhost:8000/metrics` |
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The next run catches up; re-run by hand if needed. |
+| Valuation or flows panel empty for a day | that source failed (stderr in the `export` log) or the stock is an ETF (no valuation upstream). |
+| Live tiles empty | outside trading hours (check `tw_stock_market_open`), no trade yet today, or MIS blocking: `tw_stock_poll_errors_total` rising. |
+| Names show as codes | only backfill has run; the first daily run fills in names. |
+| Postgres pod not starting | the Secret `stock-demo-pg` is missing, or the PVC cannot bind (no default StorageClass). |

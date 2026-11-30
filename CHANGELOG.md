@@ -1,0 +1,16 @@
+# Changelog
+
+## v0.0.2 (unreleased)
+
+- Documentation: README, architecture, data sources, data model, operations, development.
+
+## v0.0.1 (2026-11-30)
+
+- Exporter (`stockdemo.export daily|backfill`) for TWSE `STOCK_DAY_ALL`, `BWIBBU_ALL`, `T86`, `STOCK_DAY`, TPEx daily
+  close and the FinMind fallback, writing four CSVs.
+- Postgres schema and idempotent loader (`sql/schema.sql`, `sql/load.sql`).
+- Live poller (`stockdemo.live`) with Prometheus metrics, Taipei trading-hours gate and backoff.
+- Kubernetes manifests (root `kustomization.yaml`, `deploy/`) and the Grafana dashboard.
+- Offline tests against responses captured on 2026-11-30.
+- Review fixes: backfill output now loads, foreign net includes foreign dealers, TPEx trade counts, real company names
+  kept across backfills, input hardening, `PGDATA` subdirectory.

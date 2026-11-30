@@ -1,17 +1,42 @@
 # tw-stock-demo
 
-A small Taiwan stock analysis demo for Grafana. Daily end-of-day OHLCV, valuation and institutional flows are stored in PostgreSQL; a separate live poller exposes delayed quotes as Prometheus metrics. The Kubernetes manifests (root `kustomization.yaml` plus `deploy/*.yaml`; render with `kubectl kustomize .`) are not applied in M1.
+A small Taiwan stock analysis demo for Grafana. It is built to run on a Kubernetes cluster that already has Grafana and
+Prometheus (kube-prometheus-stack).
 
-## Data sources and terms
+- **Daily data:** end-of-day prices (OHLCV), valuation (P/E, dividend yield, P/B) and institutional net flows from TWSE
+  and TPEx open data, loaded into PostgreSQL by a CronJob after both exchanges publish.
+- **Live quotes:** a poller reads delayed quotes from the TWSE MIS endpoint during Taipei trading hours and serves them
+  as Prometheus metrics.
+- **Dashboard:** a K-line (candlestick) chart with MA5/MA20/MA60, institutional flows, a valuation table and live price
+  tiles, switchable by stock code.
 
-Daily TWSE and TPEx data use their public open data endpoints. Live quotes use the unofficial TWSE MIS endpoint and may be delayed or unavailable. Backfill falls back to FinMind, which has low unauthenticated hourly limits. These sources are for demonstration; verify data before relying on it.
+Data is delayed and for demonstration only. It is not investment advice.
 
-## Local run
+## Quick start (local, no cluster)
 
-Python 3.13+ and the standard library are sufficient for the app. Export CSVs with `python3 -m stockdemo.export daily --out out` or `python3 -m stockdemo.export backfill --out out --months 6`. Run the live metrics endpoint with `python3 -m stockdemo.live` (port 8000). Configure tickers with `STOCKDEMO_TICKERS` and the poll interval with `STOCKDEMO_POLL_SECONDS` (minimum 5 seconds).
+Python 3.13+ and the standard library are all the app needs.
 
-Load generated CSVs by running `psql -v ON_ERROR_STOP=1 -f <repo>/sql/schema.sql -f <repo>/sql/load.sql` from the CSV output directory (`load.sql` reads `bars.csv` and the others by relative path); loading twice gives the same rows. Run offline checks with `make test`; run `make lint` for static checks.
+    make test                                   # offline tests against captured responses
+    python3 -m stockdemo.export daily --out out # today's CSVs from the live sources
+    python3 -m stockdemo.live                   # live metrics on http://localhost:8000/metrics
 
-## M2
+Pick stocks with `STOCKDEMO_TICKERS` (default `2330:tse,2317:tse,2454:tse,0050:tse,6488:otc`; `tse` = TWSE listed,
+`otc` = TPEx).
 
-M1 only packages manifests and a Grafana dashboard. M2 is expected to wire the app into the hub, provision the database password through Vault/External Secrets, and configure Grafana's Postgres datasource. No manifests are applied by M1.
+## Documentation
+
+| Doc | What it covers |
+|---|---|
+| [Architecture](docs/architecture.md) | components, data flow, schedules, Kubernetes objects |
+| [Data sources](docs/data-sources.md) | each endpoint, its format quirks, rate limits and terms |
+| [Data model](docs/data-model.md) | Postgres tables, CSV files, Prometheus metrics, dashboard panels |
+| [Operations](docs/operations.md) | running locally, deploying, backfilling, troubleshooting |
+| [Development](docs/development.md) | tests, fixtures, rules for changes, release process |
+| [Changelog](CHANGELOG.md) | what each version added |
+
+## Status
+
+| Milestone | State |
+|---|---|
+| M1 (v0.0.1): loader, live poller, schema, manifests, dashboard, offline tests | done |
+| M2: deploy on the hub cluster (ArgoCD app, database password from Vault via External Secrets, Grafana Postgres datasource) | planned |
