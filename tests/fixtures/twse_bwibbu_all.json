@@ -1,0 +1,26 @@
+[
+ {
+  "Date": "1151127",
+  "Code": "2317",
+  "Name": "鴻海",
+  "PEratio": "13.25",
+  "DividendYield": "3.27",
+  "PBratio": "1.56"
+ },
+ {
+  "Date": "1151127",
+  "Code": "2330",
+  "Name": "台積電",
+  "PEratio": "22.19",
+  "DividendYield": "1.01",
+  "PBratio": "8.08"
+ },
+ {
+  "Date": "1151127",
+  "Code": "2454",
+  "Name": "聯發科",
+  "PEratio": "59.19",
+  "DividendYield": "1.45",
+  "PBratio": "12.63"
+ }
+]
