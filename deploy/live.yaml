@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: stock-demo-live
+  labels: {app: stock-demo-live}
+spec:
+  selector: {app: stock-demo-live}
+  ports: [{name: metrics, port: 8000, targetPort: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stock-demo-live
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: stock-demo-live}}
+  template:
+    metadata:
+      labels: {app: stock-demo-live}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true}
+      containers:
+        - name: live
+          image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+          command: [python, -m, stockdemo.live]
+          env: [{name: PYTHONPATH, value: /app}]
+          ports: [{containerPort: 8000}]
+          volumeMounts: [{name: app, mountPath: /app}]
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+      volumes:
+        - name: app
+          configMap:
+            name: stock-demo-app
+            items:
+              - {key: __init__.py, path: stockdemo/__init__.py}
+              - {key: config.py, path: stockdemo/config.py}
+              - {key: parse.py, path: stockdemo/parse.py}
+              - {key: fetch.py, path: stockdemo/fetch.py}
+              - {key: export.py, path: stockdemo/export.py}
+              - {key: live.py, path: stockdemo/live.py}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: stock-demo-live
+  labels: {release: kube-prometheus-stack}
+spec:
+  selector: {matchLabels: {app: stock-demo-live}}
+  endpoints: [{port: metrics, interval: 30s}]

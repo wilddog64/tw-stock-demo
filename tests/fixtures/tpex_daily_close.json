@@ -1,0 +1,42 @@
+[
+ {
+  "Date": "1151130",
+  "SecuritiesCompanyCode": "5347",
+  "CompanyName": "世界",
+  "Close": "128.50",
+  "Change": "+7.00",
+  "Open": "124.50",
+  "High": "128.50",
+  "Low": "120.50",
+  "Average": "124.56",
+  "TradingShares": "23822593",
+  "TransactionAmount": "2967251781",
+  "TransactionNumber": "12016",
+  "LatestBidPrice": "127.50",
+  "LatesAskPrice": "128.50",
+  "Capitals": "1878502192",
+  "NextReferencePrice": "128.50",
+  "NextLimitUp": "141.00",
+  "NextLimitDown": "116.00"
+ },
+ {
+  "Date": "1151130",
+  "SecuritiesCompanyCode": "6488",
+  "CompanyName": "環球晶",
+  "Close": "562.00",
+  "Change": "+51.00",
+  "Open": "536.00",
+  "High": "562.00",
+  "Low": "532.00",
+  "Average": "550.00",
+  "TradingShares": "6761131",
+  "TransactionAmount": "3718642420",
+  "TransactionNumber": "12275",
+  "LatestBidPrice": "562.00",
+  "LatesAskPrice": "0.00",
+  "Capitals": "528113725",
+  "NextReferencePrice": "562.00",
+  "NextLimitUp": "618.00",
+  "NextLimitDown": "506.00"
+ }
+]
