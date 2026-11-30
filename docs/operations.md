@@ -46,7 +46,7 @@ from Vault, and the datasource and dashboard provisioned through the Grafana sid
 | Task | Command |
 |---|---|
 | Run the daily load now | `kubectl -n stock-demo create job --from=cronjob/stock-demo-daily daily-manual` |
-| Re-run the backfill | delete and re-create Job `stock-demo-backfill` (Jobs cannot be restarted) |
+| Re-run the backfill | `kubectl -n stock-demo delete job stock-demo-backfill && kubectl apply -k .` (Jobs cannot be restarted; on the hub, delete it and let ArgoCD re-sync) |
 | Check a load | `kubectl -n stock-demo logs job/<name> -c export` and `-c load` |
 | Row counts | `kubectl -n stock-demo exec stock-demo-pg-0 -- psql -U stockdemo -d stockdemo -c 'select count(*) from daily_bar'` |
 | Live metrics | `kubectl -n stock-demo port-forward svc/stock-demo-live 8000` then `curl localhost:8000/metrics` |

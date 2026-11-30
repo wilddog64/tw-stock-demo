@@ -30,7 +30,7 @@
 | Dashboard | `dashboards/tw-stock-demo.json` | Grafana 12 JSON |
 
 The app has no third-party Python dependencies. It needs no custom image: the code ships as a ConfigMap
-(`configMapGenerator` in the root `kustomization.yaml`), mounted at `/app/stockdemo/` with `PYTHONPATH=/app`, into the
+(`configMapGenerator` in the root `kustomization.yaml`), mounted at `/app` (Python files under `/app/stockdemo/`, SQL files at `/app/*.sql`) with `PYTHONPATH=/app`, into the
 pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine` image's `psql`.
 
 ## Data flow
