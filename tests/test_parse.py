@@ -1,0 +1,35 @@
+from datetime import date
+from decimal import Decimal
+from stockdemo import parse
+
+def test_stock_day_all(fixture_data):
+    rows=parse.parse_stock_day_all(fixture_data("twse_stock_day_all.json"))
+    assert len(rows)==4 and all(r["trade_date"]==date(2026,11,27) for r in rows)
+    assert next(r for r in rows if r["code"]=="2330")["close"]==Decimal(fixture_data("twse_stock_day_all.json")[2]["ClosingPrice"])
+
+def test_stock_day(fixture_data):
+    src=fixture_data("twse_stock_day_2330_202611.json"); rows=parse.parse_stock_day(src,"2330")
+    assert len(rows)==21 and rows[0]["trade_date"]==date(2026,11,2) and rows[0]["open"]==Decimal("2310.00") and rows[0]["volume"]==41165068
+    bad=src["data"][0].copy(); bad[3:7]=["--"]*4
+    assert not parse.parse_stock_day({"data":[bad]},"2330")
+    good=src["data"][0].copy(); assert parse.parse_stock_day({"data":[good]},"2330")
+
+def test_valuation(fixture_data):
+    d=fixture_data("twse_bwibbu_all.json"); rows=parse.parse_bwibbu(d)
+    assert len(rows)==3 and "0050" not in {r["code"] for r in rows}
+    d[0]["PEratio"]="-"; assert parse.parse_bwibbu(d)[0]["pe"] is None
+
+def test_flow(fixture_data):
+    r=parse.parse_t86(fixture_data("twse_t86_20261127.json"))[0]
+    assert (r["foreign_net"],r["trust_net"],r["dealer_net"],r["total_net"])==(11484011,2150000,-2763984,10870027)
+    assert r["name"]=="元大台灣50"
+
+def test_tpex_finmind(fixture_data):
+    assert next(r for r in parse.parse_tpex(fixture_data("tpex_daily_close.json")) if r["code"]=="6488")["trade_date"]==date(2026,11,30)
+    rows=parse.parse_finmind(fixture_data("finmind_2330_202611.json"),"2330")
+    assert len(rows)==20 and isinstance(rows[0]["close"],Decimal) and rows[0]["volume"]==41165068
+
+def test_mis(fixture_data):
+    d=fixture_data("twse_mis_20261130.json"); d["msgArray"]=[{"c":"2317","z":"227.5","pz":"228.0","y":"220","tlong":"1000"}]
+    r=parse.parse_mis(d)["2317"]; assert r["last_price"]==Decimal("227.5") and r["change_percent"]==Decimal("3.409090909090909090909090909")
+    d["msgArray"][0]["z"]="-"; assert parse.parse_mis(d)["2317"]["last_price"] is None

@@ -1,0 +1,85 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: stock-demo-daily
+spec:
+  schedule: "30 7 * * 1-5"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          automountServiceAccountToken: false
+          securityContext: {runAsNonRoot: true}
+          volumes:
+            - {name: work, emptyDir: {}}
+            - name: app
+              configMap:
+                name: stock-demo-app
+                items:
+                  - {key: __init__.py, path: stockdemo/__init__.py}
+                  - {key: config.py, path: stockdemo/config.py}
+                  - {key: parse.py, path: stockdemo/parse.py}
+                  - {key: fetch.py, path: stockdemo/fetch.py}
+                  - {key: export.py, path: stockdemo/export.py}
+                  - {key: schema.sql, path: schema.sql}
+                  - {key: load.sql, path: load.sql}
+          initContainers:
+            - name: export
+              image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+              command: [python, -m, stockdemo.export, daily, --out, /work]
+              env: [{name: PYTHONPATH, value: /app}]
+              volumeMounts: [{name: work, mountPath: /work}, {name: app, mountPath: /app}]
+              securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000}
+              resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+          containers:
+            - name: load
+              image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+              command: [sh, -c, "cd /work && psql -h stock-demo-pg -U stockdemo -d stockdemo -v ON_ERROR_STOP=1 -f /app/schema.sql -f /app/load.sql"]
+              env:
+                - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: stock-demo-pg, key: password}}}
+              volumeMounts: [{name: work, mountPath: /work}, {name: app, mountPath: /app}]
+              securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000}
+              resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+          restartPolicy: Never
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: stock-demo-backfill
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true}
+      volumes:
+        - {name: work, emptyDir: {}}
+        - name: app
+          configMap:
+            name: stock-demo-app
+            items:
+              - {key: __init__.py, path: stockdemo/__init__.py}
+              - {key: config.py, path: stockdemo/config.py}
+              - {key: parse.py, path: stockdemo/parse.py}
+              - {key: fetch.py, path: stockdemo/fetch.py}
+              - {key: export.py, path: stockdemo/export.py}
+              - {key: schema.sql, path: schema.sql}
+              - {key: load.sql, path: load.sql}
+      initContainers:
+        - name: export
+          image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+          command: [python, -m, stockdemo.export, backfill, --out, /work]
+          env: [{name: PYTHONPATH, value: /app}]
+          volumeMounts: [{name: work, mountPath: /work}, {name: app, mountPath: /app}]
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+      containers:
+        - name: load
+          image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+          command: [sh, -c, "cd /work && psql -h stock-demo-pg -U stockdemo -d stockdemo -v ON_ERROR_STOP=1 -f /app/schema.sql -f /app/load.sql"]
+          env: [{name: PGPASSWORD, valueFrom: {secretKeyRef: {name: stock-demo-pg, key: password}}}]
+          volumeMounts: [{name: work, mountPath: /work}, {name: app, mountPath: /app}]
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
+      restartPolicy: Never

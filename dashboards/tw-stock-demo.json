@@ -1,0 +1,15 @@
+{
+  "title": "Taiwan Stock Demo — delayed data for demonstration",
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "1m",
+  "templating": {"list": [{"name": "code", "type": "query", "datasource": {"type": "grafana-postgresql-datasource", "uid": "tw-stock-pg"}, "query": "SELECT code FROM ticker ORDER BY code", "refresh": 1, "current": {"text": "2330", "value": "2330"}}]},
+  "panels": [
+    {"id":1,"title":"K-line and volume","type":"candlestick","datasource":{"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"},"targets":[{"rawQuery":true,"format":"table","rawSql":"WITH bars AS (SELECT trade_date AS time, open, high, low, close, volume, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60 FROM daily_bar WHERE code = '$code') SELECT * FROM bars ORDER BY time"}],"gridPos":{"h":12,"w":16,"x":0,"y":0}},
+    {"id":2,"title":"Institutional net flows","type":"timeseries","datasource":{"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"},"targets":[{"rawSql":"SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code='$code' ORDER BY trade_date"}],"fieldConfig":{"defaults":{"custom":{"drawStyle":"bars"}},"overrides":[]},"gridPos":{"h":8,"w":8,"x":16,"y":0}},
+    {"id":3,"title":"Valuation","type":"table","datasource":{"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"},"targets":[{"rawSql":"SELECT DISTINCT ON (code) code, trade_date, pe, dividend_yield, pb FROM valuation ORDER BY code, trade_date DESC"}],"gridPos":{"h":8,"w":8,"x":0,"y":12}},
+    {"id":4,"title":"Last price","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tw_stock_last_price{code=\"$code\"}"}],"gridPos":{"h":5,"w":6,"x":8,"y":12}},
+    {"id":5,"title":"Change percent","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tw_stock_change_percent{code=\"$code\"}"}],"gridPos":{"h":5,"w":6,"x":14,"y":12}},
+    {"id":6,"title":"Market open","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tw_stock_market_open"}],"gridPos":{"h":5,"w":4,"x":20,"y":12}}
+  ]
+}
