@@ -43,6 +43,12 @@ def test_sql_upserts_are_idempotent(tmp_path):
             if _==0: first=counts
             else: assert counts==first
         assert first==(2,2,2,2)
+        # A backfill contains names equal to codes and must preserve daily names.
+        with (tmp_path/"tickers.csv").open("w",newline="",encoding="utf-8") as f:
+            w=csv.writer(f); w.writerow(["code","name","market"]); w.writerows([["2330","2330","tse"],["2317","2317","tse"]])
+        subprocess.run(command,cwd=tmp_path,check=True,capture_output=True,text=True)
+        names=subprocess.check_output([psql,*sql,"-At","-c","SELECT code||':'||name FROM ticker ORDER BY code"],cwd=tmp_path,text=True).strip().splitlines()
+        assert names==["2317:Hon Hai","2330:TSMC"]
     finally:
         if started:
             subprocess.run([pg_ctl,"-D",str(datadir),"-m","immediate","-w","stop"],check=True,capture_output=True,text=True)

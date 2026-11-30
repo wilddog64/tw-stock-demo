@@ -25,20 +25,25 @@ FLOW_FIELDS="code trade_date foreign_net trust_net dealer_net total_net".split()
 TICKER_FIELDS="code name market".split()
 
 
-def _ticker_rows():
-    return [dict(code=c,name=c,market=m) for c,m in tickers()]
+def _ticker_rows(names=None):
+    names=names or {}
+    return [dict(code=c,name=(str(names.get(c, c)).strip() or c),market=m) for c,m in tickers()]
 
 
 def daily(out):
-    out=Path(out); out.mkdir(parents=True,exist_ok=True); errs=[]
+    out=Path(out); out.mkdir(parents=True,exist_ok=True); errs=[]; names={}
     try:
         raw=fetch.get_json(urls()["bars"]); bars=parse_stock_day_all(raw)
+        names.update({str(r.get("Code", "")).strip(): str(r.get("Name", "")).strip() for r in raw if r.get("Code") and str(r.get("Name", "")).strip()})
     except Exception as e:
         print(f"STOCK_DAY_ALL: {e}",file=sys.stderr); bars=[]; errs.append("bars")
     dates=[r["trade_date"] for r in bars]; latest=max(dates) if dates else None
     for c,m in tickers():
         if m=="otc":
-            try: bars.extend(parse_tpex(fetch.get_json(urls()["tpex"]), [c]))
+            try:
+                raw_tpex=fetch.get_json(urls()["tpex"])
+                bars.extend(parse_tpex(raw_tpex, [c]))
+                names.update({str(r.get("SecuritiesCompanyCode", "")).strip(): str(r.get("CompanyName", "")).strip() for r in raw_tpex if r.get("SecuritiesCompanyCode") and str(r.get("CompanyName", "")).strip()})
             except Exception as e: print(f"TPEx {c}: {e}",file=sys.stderr)
     vals=[]; flows=[]
     if latest:
@@ -48,7 +53,7 @@ def daily(out):
             q=urllib.parse.urlencode({"date":latest.strftime("%Y%m%d"),"selectType":"ALLBUT0999","response":"json"})
             flows=parse_t86(fetch.get_json(urls()["flows"]+"?"+q))
         except Exception as e: print(f"T86: {e}",file=sys.stderr)
-    _write(out/"bars.csv",BAR_FIELDS,bars); _write(out/"valuation.csv",VAL_FIELDS,vals); _write(out/"flows.csv",FLOW_FIELDS,flows); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows())
+    _write(out/"bars.csv",BAR_FIELDS,bars); _write(out/"valuation.csv",VAL_FIELDS,vals); _write(out/"flows.csv",FLOW_FIELDS,flows); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows(names))
     return 0 if bars and "bars" not in errs else 2
 
 
@@ -73,7 +78,7 @@ def backfill(out, months=6, sleeper=time.sleep):
                     url="https://api.finmindtrade.com/api/v4/data?"+urllib.parse.urlencode({"dataset":"TaiwanStockPrice","data_id":code,"start_date":start.isoformat(),"end_date":end.isoformat()})
                     rows.extend(parse_finmind(fetch.get_json(url),code,[code]))
                 except Exception as fallback: print(f"FinMind {code}: {fallback}",file=sys.stderr)
-    _write(out/"bars.csv",BAR_FIELDS,rows); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows()); return 0 if rows else 2
+    _write(out/"bars.csv",BAR_FIELDS,rows); _write(out/"valuation.csv",VAL_FIELDS,[]); _write(out/"flows.csv",FLOW_FIELDS,[]); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows()); return 0 if rows else 2
 
 
 def main(argv=None):

@@ -31,3 +31,15 @@ def test_fixture_metrics_exact(fixture_data):
     assert 'tw_stock_last_price{code="2330",market="tse"} 2280.0000' in exposition
     assert 'tw_stock_prev_close{code="2330",market="tse"} 2180.0000' in exposition
     assert 'tw_stock_quote_timestamp_seconds{code="2330",market="tse"} 1796020200' in exposition
+
+def test_metric_label_escaping_and_base(monkeypatch):
+    import stockdemo.live as live
+    monkeypatch.setattr(live,"tickers",lambda:[('a"b','tse')])
+    p=Poller(interval=1); p.values={'a"b':{"last_price":Decimal("1")}}
+    assert p.base==5
+    assert 'code="a\\"b",market="tse"' in metrics(p)
+
+def test_ticker_config_rejects_non_alphanumeric(monkeypatch):
+    from stockdemo.config import tickers
+    monkeypatch.setenv("STOCKDEMO_TICKERS",'2330:tse,a"b:tse,6488:otc')
+    assert tickers()==[("2330","tse"),("6488","otc")]

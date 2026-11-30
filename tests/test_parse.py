@@ -24,8 +24,17 @@ def test_flow(fixture_data):
     assert (r["foreign_net"],r["trust_net"],r["dealer_net"],r["total_net"])==(11484011,2150000,-2763984,10870027)
     assert r["name"]=="元大台灣50"
 
+def test_flow_includes_foreign_dealers(fixture_data):
+    data=fixture_data("twse_t86_20261127.json")
+    row=data["data"][0].copy(); row[7]="1000"; data["data"]=[row]
+    parsed=parse.parse_t86(data, [row[0]])[0]
+    assert parsed["foreign_net"]==int(parse.number(row[4]))+1000
+    original=next(x for x in parse.parse_t86(fixture_data("twse_t86_20261127.json")) if x["code"]=="0050")
+    assert (original["foreign_net"],original["trust_net"],original["dealer_net"],original["total_net"]) == (11484011,2150000,-2763984,10870027)
+
 def test_tpex_finmind(fixture_data):
-    assert next(r for r in parse.parse_tpex(fixture_data("tpex_daily_close.json")) if r["code"]=="6488")["trade_date"]==date(2026,11,30)
+    otc=next(r for r in parse.parse_tpex(fixture_data("tpex_daily_close.json")) if r["code"]=="6488")
+    assert otc["trade_date"]==date(2026,11,30) and otc["trades"]==12275
     rows=parse.parse_finmind(fixture_data("finmind_2330_202611.json"),"2330")
     assert len(rows)==20 and isinstance(rows[0]["close"],Decimal) and rows[0]["volume"]==41165068
 
@@ -33,3 +42,8 @@ def test_mis(fixture_data):
     d=fixture_data("twse_mis_20261130.json"); d["msgArray"]=[{"c":"2317","z":"227.5","pz":"228.0","y":"220","tlong":"1000"}]
     r=parse.parse_mis(d)["2317"]; assert r["last_price"]==Decimal("227.5") and r["change_percent"]==Decimal("3.409090909090909090909090909")
     d["msgArray"][0]["z"]="-"; assert parse.parse_mis(d)["2317"]["last_price"] is None
+
+def test_nonfinite_and_missing_mis_timestamp():
+    assert parse.number("NaN") is None and parse.number("Infinity") is None and parse.number("X0.00") is None
+    row=parse.parse_mis({"msgArray":[{"c":"2330","z":"10","y":"9","tlong":""}]})["2330"]
+    assert row["timestamp"] is None

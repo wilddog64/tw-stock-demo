@@ -3,7 +3,9 @@ import pytest
 
 
 def test_dashboard():
-    d=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    dashboard=pathlib.Path("dashboards/tw-stock-demo.json").read_text()
+    assert "'$code'" not in dashboard and "${code:sqlstring}" in dashboard
+    d=json.loads(dashboard)
     uids=set()
     def walk(x):
         if isinstance(x,dict):
@@ -45,3 +47,9 @@ def test_manifest_build_and_invariants():
     for key,path in source_files.items():
         assert cm["data"][key].encode()==pathlib.Path(path).read_bytes()
     assert not pathlib.Path("deploy/app").exists()
+    postgres=pathlib.Path("deploy/postgres.yaml").read_text()
+    assert "name: PGDATA, value: /var/lib/postgresql/data/pgdata" in postgres
+    pod_manifests=[p for p in pathlib.Path("deploy").glob("*.yaml") if p.name!="namespace.yaml"]
+    assert pod_manifests
+    for manifest in pod_manifests:
+        assert "automountServiceAccountToken: false" in manifest.read_text()

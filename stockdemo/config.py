@@ -6,6 +6,6 @@ def tickers():
     for item in os.getenv("STOCKDEMO_TICKERS", "2330:tse,2317:tse,2454:tse,0050:tse,6488:otc").split(","):
         if ":" in item:
             code, market = item.strip().split(":", 1)
-            if code and market in {"tse", "otc"}:
+            if code.isalnum() and market in {"tse", "otc"}:
                 result.append((code, market))
     return result

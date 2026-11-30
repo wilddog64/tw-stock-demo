@@ -19,7 +19,8 @@ def number(value):
     if not s or s in {"--", "-"} or s.startswith("X"):
         return None
     try:
-        return Decimal(s)
+        value = Decimal(s)
+        return value if value.is_finite() else None
     except InvalidOperation:
         return None
 
@@ -64,7 +65,7 @@ def parse_t86(data, allowed=None):
     allowed=set(allowed or [x[0] for x in tickers()]); out=[]; d=roc_date(data["date"])
     for r in data.get("data", []):
         code=str(r[0]).strip()
-        if code in allowed: out.append(dict(code=code, name=str(r[1]).strip(), trade_date=d, foreign_net=int(number(r[4]) or 0), trust_net=int(number(r[10]) or 0), dealer_net=int(number(r[11]) or 0), total_net=int(number(r[18]) or 0)))
+        if code in allowed: out.append(dict(code=code, name=str(r[1]).strip(), trade_date=d, foreign_net=int(number(r[4]) or 0) + int(number(r[7]) or 0), trust_net=int(number(r[10]) or 0), dealer_net=int(number(r[11]) or 0), total_net=int(number(r[18]) or 0)))
     return out
 
 
@@ -73,7 +74,7 @@ def parse_tpex(data, allowed=None):
     for r in data:
         code=str(r.get("SecuritiesCompanyCode", "")).strip()
         if code in allowed:
-            b=_bar(code, roc_date(r["Date"]), r.get("Open"), r.get("High"), r.get("Low"), r.get("Close"), r.get("TradingShares"), r.get("TransactionAmount"), 0, "tpex")
+            b=_bar(code, roc_date(r["Date"]), r.get("Open"), r.get("High"), r.get("Low"), r.get("Close"), r.get("TradingShares"), r.get("TransactionAmount"), r.get("TransactionNumber"), "tpex")
             if b: out.append(b)
     return out
 
@@ -95,5 +96,6 @@ def parse_mis(data, configured=None):
         if not market:continue
         z,y=number(r.get("z")),number(r.get("y")); prev=y
         change=((z-y)/y*100) if z is not None and y not in (None, Decimal(0)) else None
-        out[code]=dict(code=code, market=market, last_price=z, prev_close=prev, change_percent=change, timestamp=Decimal(str(r.get("tlong", "0")))/1000)
+        tlong=number(r.get("tlong")); timestamp=tlong/1000 if tlong is not None and tlong > 0 else None
+        out[code]=dict(code=code, market=market, last_price=z, prev_close=prev, change_percent=change, timestamp=timestamp)
     return out

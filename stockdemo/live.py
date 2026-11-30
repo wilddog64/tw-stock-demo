@@ -33,7 +33,8 @@ def metrics(poller, now=None):
     for c,m in tickers():
         v=poller.values.get(c)
         if not v: continue
-        label=f'code="{c}",market="{m}"'
+        escape=lambda value: str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        label=f'code="{escape(c)}",market="{escape(m)}"'
         for name,key in (("tw_stock_last_price","last_price"),("tw_stock_prev_close","prev_close"),("tw_stock_change_percent","change_percent"),("tw_stock_quote_timestamp_seconds","timestamp")):
             value=v.get(key)
             if value is not None: lines.append(f"{name}{{{label}}} {value}")

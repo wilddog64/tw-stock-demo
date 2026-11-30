@@ -9,4 +9,4 @@ CREATE TEMP TABLE stage_flow (code text, trade_date date, foreign_net bigint, tr
 INSERT INTO inst_flow SELECT * FROM stage_flow ON CONFLICT(code,trade_date) DO UPDATE SET foreign_net=EXCLUDED.foreign_net,trust_net=EXCLUDED.trust_net,dealer_net=EXCLUDED.dealer_net,total_net=EXCLUDED.total_net;
 CREATE TEMP TABLE stage_ticker (code text, name text, market text);
 \copy stage_ticker FROM 'tickers.csv' CSV HEADER
-INSERT INTO ticker SELECT * FROM stage_ticker ON CONFLICT(code) DO UPDATE SET name=EXCLUDED.name,market=EXCLUDED.market;
+INSERT INTO ticker SELECT * FROM stage_ticker ON CONFLICT(code) DO UPDATE SET name=CASE WHEN EXCLUDED.name=EXCLUDED.code THEN ticker.name ELSE EXCLUDED.name END,market=EXCLUDED.market;

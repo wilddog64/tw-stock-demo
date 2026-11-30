@@ -30,6 +30,7 @@ spec:
           env:
             - {name: POSTGRES_DB, value: stockdemo}
             - {name: POSTGRES_USER, value: stockdemo}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
             - name: POSTGRES_PASSWORD
               valueFrom: {secretKeyRef: {name: stock-demo-pg, key: password}}
           ports: [{containerPort: 5432}]
