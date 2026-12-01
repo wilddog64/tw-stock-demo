@@ -1,6 +1,13 @@
 import json, pathlib, subprocess, shutil
 import pytest
 
+PANEL_TAIPEI_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
+DASHBOARD_TAIPEI_DESCRIPTION = "Delayed Taiwan stock data for demonstration. Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
+KLINE_V005_SQL = "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time"
+PANEL_2_SQL = "SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code=${code:sqlstring} ORDER BY trade_date"
+PANEL_3_SQL = "SELECT DISTINCT ON (code) code, trade_date, pe, dividend_yield, pb FROM valuation ORDER BY code, trade_date DESC"
+UNCHANGED_MAPPING = [{"type": "value", "options": {"0": {"color": "text", "index": 0}}}]
+
 
 def live_tile_problems(dashboard) -> list[str]:
     problems = []
@@ -119,7 +126,7 @@ def test_hub_ready_assets():
         pod_spec = manifest["spec"]["jobTemplate"]["spec"]["template"]["spec"] if manifest["kind"] == "CronJob" else manifest["spec"]["template"]["spec"]
         app_volume = next(v for v in pod_spec["volumes"] if v["name"] == "app")
         assert {"key": "roles.sql", "path": "roles.sql"} in app_volume["configMap"]["items"]
-    assert job["spec"]["backoffLimit"] == 1
+    assert type(job["spec"].get("backoffLimit")) is int and job["spec"]["backoffLimit"] == 0
     assert job["spec"]["activeDeadlineSeconds"] == 1800
     assert "argocd.argoproj.io/hook" not in cron["metadata"].get("annotations",{})
     assert job["metadata"]["annotations"]["argocd.argoproj.io/hook"]=="Sync"
@@ -227,3 +234,31 @@ def test_dashboard_v004a_features():
     overlapping = json.loads(json.dumps(d["panels"][:2]))
     overlapping[1]["gridPos"] = dict(overlapping[0]["gridPos"])
     assert not _disjoint(overlapping)
+
+
+def test_dashboard_v005_polish():
+    d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    panels = {panel["id"]: panel for panel in d["panels"]}
+    postgres_panels = [panel for panel in d["panels"] if panel.get("datasource", {}).get("uid") == "tw-stock-pg"]
+    assert {panel["id"] for panel in postgres_panels} == {1, 7, 2, 3}
+    for panel in postgres_panels:
+        for target in panel["targets"]:
+            assert target.get("rawQuery") is True and target.get("format") == "table"
+    low = next(annotation for annotation in d["annotations"]["list"] if annotation["name"] == "Low")
+    assert low["target"].get("rawQuery") is True and low["target"].get("format") == "table"
+    assert panels[3]["targets"][0]["rawSql"] == PANEL_3_SQL
+    assert panels[2]["targets"][0]["rawSql"] == PANEL_2_SQL
+    assert panels[2]["fieldConfig"]["defaults"]["unit"] == "locale"
+    assert panels[7]["fieldConfig"]["defaults"]["unit"] == "locale"
+    for panel_id in (1, 7, 2):
+        assert panels[panel_id]["description"] == PANEL_TAIPEI_DESCRIPTION
+    assert d["description"] == DASHBOARD_TAIPEI_DESCRIPTION
+    assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3)} == {1: "K-line", 7: "Volume", 2: "Institutional net flows", 3: "Valuation"}
+    assert d["title"] == "Taiwan Stock Demo — delayed data for demonstration"
+
+
+def test_dashboard_v005_ma_and_unchanged():
+    d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    panels = {panel["id"]: panel for panel in d["panels"]}
+    assert panels[1]["targets"][0]["rawSql"] == KLINE_V005_SQL
+    assert panels[5]["fieldConfig"]["defaults"]["mappings"] == UNCHANGED_MAPPING
