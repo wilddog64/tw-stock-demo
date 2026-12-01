@@ -37,6 +37,18 @@ def test_keeps_price_when_snapshot_has_no_usable_price():
     assert p.values["2330"]["last_price"]==Decimal("110")
     assert p.values["2330"]["price_source"]=="trade"
 
+def test_kept_price_without_previous_close_has_no_change():
+    responses=iter([
+        {"msgArray":[{"c":"2330","z":"100","y":"90","tlong":"1000"}]},
+        {"msgArray":[{"c":"2330","z":"-","tlong":"2000"}]},
+    ])
+    p=Poller(fetcher=lambda url:next(responses),clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ))
+    assert p.poll_once() and p.errors==0
+    assert p.poll_once() and p.errors==0
+    assert p.values["2330"]["last_price"]==Decimal("100")
+    assert p.values["2330"]["price_source"]=="kept"
+    assert p.values["2330"]["change_percent"] is None
+
 def test_metrics():
     p=Poller(clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ)); p.values={"2330":{"last_price":Decimal("2280"),"prev_close":Decimal("2180"),"change_percent":Decimal("4.587155963302752293577981651"),"timestamp":Decimal("1796020200")}}
     text=metrics(p,datetime(2026,11,30,10,0,tzinfo=TZ))

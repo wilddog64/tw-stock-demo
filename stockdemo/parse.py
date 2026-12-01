@@ -96,10 +96,14 @@ def parse_mis(data, configured=None):
         if not market:continue
         z,y=number(r.get("z")),number(r.get("y")); prev=y
         bid_values=str(r.get("b", "")).split("_"); ask_values=str(r.get("a", "")).split("_")
-        bid=number(bid_values[0]) if bid_values else None
-        ask=number(ask_values[0]) if ask_values else None
+        bid=number(bid_values[0])
+        ask=number(ask_values[0])
+        trade=r.get("trade")
+        trade_z=number(trade.get("z")) if isinstance(trade, dict) else None
         if z is not None:
             last_price,price_source=z,"trade"
+        elif trade_z is not None:
+            last_price,price_source=trade_z,"last_trade"
         elif bid is not None and bid > 0 and ask is not None and ask > 0:
             last_price,price_source=(bid+ask)/2,"mid"
         elif bid is not None and bid > 0:

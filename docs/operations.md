@@ -16,6 +16,8 @@ Load into any Postgres from the CSV directory (the loader reads the CSVs by rela
 
 Serve live metrics (port 8000). Outside Taipei trading hours it makes no calls, so prices only appear on weekdays
 09:00–13:35 Taipei (17:00–21:35 Pacific, Sunday to Thursday, in winter).
+For each snapshot, the poller uses top-level `z`, then nested `trade.z`, then the bid/ask midpoint, one side, or the last
+known price.
 
     STOCKDEMO_POLL_SECONDS=10 python3 -m stockdemo.live
     curl -s localhost:8000/metrics | grep tw_stock

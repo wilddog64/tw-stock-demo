@@ -38,5 +38,6 @@ Pick stocks with `STOCKDEMO_TICKERS` (default `2330:tse,2317:tse,2454:tse,0050:t
 
 | Milestone | State |
 |---|---|
+| v0.0.3: live price between trades | done |
 | M1 (v0.0.1): loader, live poller, schema, manifests, dashboard, offline tests | done |
 | M2: deploy on the hub cluster (ArgoCD app, database password from Vault via External Secrets, Grafana Postgres datasource) | planned |

@@ -33,7 +33,7 @@ header only.
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
-| `tw_stock_last_price` | gauge | `code`, `market` | last trade price (`z`), or between trades the bid/ask midpoint, one side at a limit lock, or last known price |
+| `tw_stock_last_price` | gauge | `code`, `market` | top-level last trade (`z`), nested last trade (`trade.z`), bid/ask midpoint, one side at a limit lock, or last known price |
 | `tw_stock_prev_close` | gauge | `code`, `market` | previous close (`y`) |
 | `tw_stock_change_percent` | gauge | `code`, `market` | `(last price − prev) / prev × 100`; follows the reported last price and is absent when no price is known |
 | `tw_stock_quote_timestamp_seconds` | gauge | `code`, `market` | quote time (`tlong` / 1000); absent when `tlong` is empty or ≤ 0 |
