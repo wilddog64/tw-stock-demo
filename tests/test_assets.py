@@ -15,7 +15,7 @@ def live_tile_problems(dashboard) -> list[str]:
             if expr.count("(") != expr.count(")"):
                 problems.append(f"panel {panel['id']} target expression has unbalanced parentheses")
     for panel_id, metric in ((4, "tw_stock_last_price"), (5, "tw_stock_change_percent")):
-        expected = f'max by (code) (last_over_time({metric}{{code="$code"}}[3d]) and (max_over_time(timestamp({metric}{{code="$code"}})[3d:1m]) == on (code) group_left () max by (code) (max_over_time(timestamp({metric}{{code="$code"}})[3d:1m]))))'
+        expected = f'max by (code) (last_over_time({metric}{{code="$code"}}[3d]) and (max_over_time(timestamp({metric}{{code="$code"}})[3d:15s]) == on (code) group_left () max by (code) (max_over_time(timestamp({metric}{{code="$code"}})[3d:15s]))))'
         if panels[panel_id]["targets"][0].get("expr") != expected:
             problems.append(f"panel {panel_id} has the wrong expression")
     if panels[6]["targets"][0].get("expr") != "max(tw_stock_market_open)":
@@ -97,10 +97,11 @@ def test_hub_ready_assets():
     else: pytest.skip("neither kustomize nor kubectl is installed")
     yaml=pytest.importorskip("yaml")
     docs=[d for d in yaml.safe_load_all(out) if d]
-    dashboard=next(d for d in docs if d["kind"]=="ConfigMap" and d["metadata"]["name"]=="tw-stock-demo-dashboard")
+    dashboard=next(d for d in docs if d["kind"]=="ConfigMap" and d["metadata"]["name"]=="tw-stock-demo-dashboard-v2")
     assert dashboard["metadata"]["labels"]["grafana_dashboard"]=="1"
-    assert dashboard["metadata"]["name"]=="tw-stock-demo-dashboard"
-    assert dashboard["data"]["tw-stock-demo.json"].encode()==pathlib.Path("dashboards/tw-stock-demo.json").read_bytes()
+    assert dashboard["data"]["tw-stock-demo-v2.json"].encode()==pathlib.Path("dashboards/tw-stock-demo.json").read_bytes()
+    assert not any(d["kind"]=="ConfigMap" and d["metadata"]["name"]=="tw-stock-demo-dashboard" for d in docs)
+    assert all("tw-stock-demo.json" not in d.get("data", {}) for d in docs if d["kind"]=="ConfigMap")
     app=next(d for d in docs if d["kind"]=="ConfigMap" and d["metadata"]["name"].startswith("stock-demo-app"))
     assert app["data"]["roles.sql"].encode()==pathlib.Path("sql/roles.sql").read_bytes()
     jobs=pathlib.Path("deploy/jobs.yaml").read_text()
@@ -162,10 +163,14 @@ def test_dashboard_v004a_features():
     assert candle["options"]["colors"]["down"] == "green"
     assert candle["options"]["includeAllFields"] is True
     assert candle["options"]["mode"] == "candles"
-    assert "volume" not in candle["options"]["fields"]
+    assert "volume" not in candle["options"]["fields"].values()
+    assert candle["options"]["colorStrategy"] == "open-close"
+    assert candle["options"]["colors"]["flat"] == "gray"
     sql = candle["targets"][0]["rawSql"]
-    for part in ("AS ma5", "AS ma10", "AS ma20", "AS ma60", "9 PRECEDING"):
-        assert part in sql
+    assert "volume" not in sql
+    import re
+    windows = {name: int(n) for n, name in re.findall(r"ROWS BETWEEN (\d+) PRECEDING AND CURRENT ROW\) AS (ma\d+)", sql)}
+    assert windows == {"ma5": 4, "ma10": 9, "ma20": 19, "ma60": 59}
     assert "SELECT trade_date AS time, open, high, low, close," in sql
     overrides = _overrides_by_name(candle)
     for name in ("ma5", "ma10", "ma20", "ma60"):
@@ -184,6 +189,7 @@ def test_dashboard_v004a_features():
         assert prop["value"] == {"mode": "fixed", "fixedColor": expected}
 
     low = next(a for a in d["annotations"]["list"] if a["name"] == "Low")
+    assert low["enable"] is True
     assert low["datasource"]["uid"] == "tw-stock-pg"
     for part in ("${code:sqlstring}", "$__timeFilter(trade_date)", "ORDER BY low", "LIMIT 1"):
         assert part in low["target"]["rawSql"]
@@ -200,7 +206,15 @@ def test_dashboard_v004a_features():
     panel4_expr = next(p for p in bad["panels"] if p["id"] == 4)["targets"][0]["expr"]
     next(p for p in bad["panels"] if p["id"] == 4)["targets"][0]["expr"] = panel4_expr[:-1]
     assert live_tile_problems(bad)
+    for panel_id in (4, 5, 6):
+        assert panels[panel_id]["options"]["graphMode"] == "none"
+        assert panels[panel_id]["options"]["textMode"] == "value"
+        assert panels[panel_id]["options"]["reduceOptions"]["calcs"] == ["lastNotNull"]
+    assert panels[4]["fieldConfig"]["defaults"]["decimals"] == 2
     assert panels[4]["options"]["colorMode"] == "none"
+    assert panels[5]["fieldConfig"]["defaults"]["decimals"] == 2
+    assert panels[5]["options"]["colorMode"] == "value"
+    assert panels[6]["options"]["colorMode"] == "value"
     assert panels[5]["fieldConfig"]["defaults"]["unit"] == "percent"
     assert panels[5]["fieldConfig"]["defaults"]["thresholds"]["steps"] == [{"color": "green", "value": None}, {"color": "red", "value": 0}]
     assert panels[6]["fieldConfig"]["defaults"]["mappings"][0]["options"] == {"0": {"text": "Closed", "color": "gray"}, "1": {"text": "Open", "color": "red"}}

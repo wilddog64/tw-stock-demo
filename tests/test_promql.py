@@ -61,7 +61,7 @@ def test_dashboard_live_tile_queries_with_promtool(tmp_path):
 
     # This assertion expects the newest pod's value; plain max must fail it.
     mutant = 'max by (code) (last_over_time(tw_stock_last_price{code="0050"}[3d]))'
-    groups.append({
+    mutant_group = {
         "name": "plain_max_mutant",
         "interval": "1m",
         "input_series": [
@@ -73,22 +73,32 @@ def test_dashboard_live_tile_queries_with_promtool(tmp_path):
             "eval_time": "60m",
             "exp_samples": [{"labels": '{code="0050"}', "value": 95.0}],
         }],
-    })
-    test_file = tmp_path / "dashboard-promql.test.yml"
-    test_file.write_text(json.dumps({
-        "evaluation_interval": "1m",
-        "tests": groups,
-    }, indent=2), encoding="utf-8")
+    }
+    expected_names = {
+        f"{scenario}_{metric}"
+        for scenario in ("rollout", "restart_while_closed", "single_live_pod")
+        for metric in ("tw_stock_last_price", "tw_stock_change_percent")
+    }
+    assert {group["name"] for group in groups} == expected_names
+    actual_file = tmp_path / "dashboard-promql.test.yml"
+    mutant_file = tmp_path / "plain-max-mutant.test.yml"
+    actual_file.write_text(json.dumps({"evaluation_interval": "1m", "tests": groups}, indent=2), encoding="utf-8")
+    mutant_file.write_text(json.dumps({"evaluation_interval": "1m", "tests": [mutant_group]}, indent=2), encoding="utf-8")
 
-    # Keep the intentionally failing mutant isolated from the actual dashboard scenarios.
+    actual_data = json.loads(actual_file.read_text(encoding="utf-8"))
+    mutant_data = json.loads(mutant_file.read_text(encoding="utf-8"))
+    assert {group["name"] for group in actual_data["tests"]} == expected_names
+    assert len(mutant_data["tests"]) == 1
+    assert mutant_data["tests"][0]["name"] == "plain_max_mutant"
+
     actual = subprocess.run(
-        [promtool, "test", "rules", "--run", "^(rollout|restart_while_closed|single_live_pod)_", str(test_file)],
-        cwd=root, capture_output=True, text=True,
+        [promtool, "test", "rules", str(actual_file)], cwd=root, capture_output=True, text=True,
     )
     assert actual.returncode == 0, f"promtool actual-query scenarios failed:\n{actual.stdout}\n{actual.stderr}"
 
     negative = subprocess.run(
-        [promtool, "test", "rules", "--run", "^plain_max_mutant$", str(test_file)],
-        cwd=root, capture_output=True, text=True,
+        [promtool, "test", "rules", str(mutant_file)], cwd=root, capture_output=True, text=True,
     )
-    assert negative.returncode != 0, "plain max-by-code mutant unexpectedly passed\n" + negative.stdout + negative.stderr
+    output = negative.stdout + negative.stderr
+    assert negative.returncode != 0, "plain max-by-code mutant unexpectedly passed\n" + output
+    assert 'got: {code="0050"} 1E+02' in output, "mutant failed for an unexpected reason\n" + output

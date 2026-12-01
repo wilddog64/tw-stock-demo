@@ -262,7 +262,7 @@
       },
       "targets": [
         {
-          "expr": "max by (code) (last_over_time(tw_stock_last_price{code=\"$code\"}[3d]) and (max_over_time(timestamp(tw_stock_last_price{code=\"$code\"})[3d:1m]) == on (code) group_left () max by (code) (max_over_time(timestamp(tw_stock_last_price{code=\"$code\"})[3d:1m]))))",
+          "expr": "max by (code) (last_over_time(tw_stock_last_price{code=\"$code\"}[3d]) and (max_over_time(timestamp(tw_stock_last_price{code=\"$code\"})[3d:15s]) == on (code) group_left () max by (code) (max_over_time(timestamp(tw_stock_last_price{code=\"$code\"})[3d:15s]))))",
           "instant": true,
           "range": false
         }
@@ -272,6 +272,12 @@
         "y": 13,
         "w": 6,
         "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2
+        },
+        "overrides": []
       },
       "options": {
         "graphMode": "none",
@@ -294,7 +300,7 @@
       },
       "targets": [
         {
-          "expr": "max by (code) (last_over_time(tw_stock_change_percent{code=\"$code\"}[3d]) and (max_over_time(timestamp(tw_stock_change_percent{code=\"$code\"})[3d:1m]) == on (code) group_left () max by (code) (max_over_time(timestamp(tw_stock_change_percent{code=\"$code\"})[3d:1m]))))",
+          "expr": "max by (code) (last_over_time(tw_stock_change_percent{code=\"$code\"}[3d]) and (max_over_time(timestamp(tw_stock_change_percent{code=\"$code\"})[3d:15s]) == on (code) group_left () max by (code) (max_over_time(timestamp(tw_stock_change_percent{code=\"$code\"})[3d:15s]))))",
           "instant": true,
           "range": false
         }

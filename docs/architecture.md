@@ -27,7 +27,7 @@
 | Loader | `sql/schema.sql`, `sql/roles.sql`, `sql/load.sql` | `psql` from the CSV directory; idempotent upserts |
 | Live poller | `stockdemo/live.py` | Deployment; Prometheus text on port 8000 |
 | Config | `stockdemo/config.py` | `STOCKDEMO_TICKERS` |
-| Dashboard | `dashboards/tw-stock-demo.json` | Grafana 12 JSON, generated as sidecar-labeled ConfigMap `tw-stock-demo-dashboard` |
+| Dashboard | `dashboards/tw-stock-demo.json` | Grafana 12 JSON, generated as sidecar-labeled ConfigMap `tw-stock-demo-dashboard-v2` |
 
 The app has no third-party Python dependencies. It needs no custom image: the code ships as a ConfigMap
 (`configMapGenerator` in the root `kustomization.yaml`), mounted at `/app` (Python files under `/app/stockdemo/`, SQL files at `/app/*.sql`) with `PYTHONPATH=/app`, into the
