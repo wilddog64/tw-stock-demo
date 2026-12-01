@@ -187,6 +187,12 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert all(len(row) == 9 for row in kline)
         by_date = {row[0]: row for row in kline}
         assert list(by_date) == sorted(by_date)
+        ordered_kline = [by_date[date] for date in sorted(by_date)]
+        assert all(row[5] == "" for row in ordered_kline[:4])
+        assert Decimal(ordered_kline[4][5]) == (Decimal(100) + sum(map(Decimal, map(str, closes[:4])))) / Decimal(5)
+        assert all(row[6] == "" for row in ordered_kline[:9])
+        assert all(row[6] != "" for row in ordered_kline[9:])
+        assert all(row[7] == "" and row[8] == "" for row in ordered_kline)
         assert Decimal(by_date[dates[4]][5]) == sum(map(Decimal, map(str, closes[:5]))) / Decimal(5)
         assert Decimal(by_date[dates[5]][5]) == sum(map(Decimal, map(str, closes[1:6]))) / Decimal(5)
         assert Decimal(by_date[dates[9]][6]) == sum(map(Decimal, map(str, closes[:10]))) / Decimal(10)

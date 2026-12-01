@@ -1,5 +1,6 @@
 {
   "title": "Taiwan Stock Demo — delayed data for demonstration",
+  "description": "Delayed Taiwan stock data for demonstration. Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
   "schemaVersion": 41,
   "version": 2,
   "refresh": "1m",
@@ -25,6 +26,7 @@
     {
       "id": 1,
       "title": "K-line",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
       "type": "candlestick",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -34,7 +36,7 @@
         {
           "rawQuery": true,
           "format": "table",
-          "rawSql": "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60 FROM daily_bar WHERE code = ${code:sqlstring}) SELECT * FROM bars ORDER BY time"
+          "rawSql": "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time"
         }
       ],
       "gridPos": {
@@ -145,6 +147,7 @@
     {
       "id": 7,
       "title": "Volume",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -162,7 +165,8 @@
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 80
-          }
+          },
+          "unit": "locale"
         },
         "overrides": [
           {
@@ -207,6 +211,7 @@
     {
       "id": 2,
       "title": "Institutional net flows",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -214,6 +219,8 @@
       },
       "targets": [
         {
+          "rawQuery": true,
+          "format": "table",
           "rawSql": "SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code=${code:sqlstring} ORDER BY trade_date"
         }
       ],
@@ -221,7 +228,8 @@
         "defaults": {
           "custom": {
             "drawStyle": "bars"
-          }
+          },
+          "unit": "locale"
         },
         "overrides": []
       },
@@ -242,6 +250,8 @@
       },
       "targets": [
         {
+          "rawQuery": true,
+          "format": "table",
           "rawSql": "SELECT DISTINCT ON (code) code, trade_date, pe, dividend_yield, pb FROM valuation ORDER BY code, trade_date DESC"
         }
       ],
@@ -337,7 +347,8 @@
                 "value": 0
               }
             ]
-          }
+          },
+          "mappings": [{"type": "value", "options": {"0": {"color": "text", "index": 0}}}]
         },
         "overrides": []
       }

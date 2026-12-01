@@ -65,6 +65,7 @@ Run the SQL integration tests with `make test-sql`.
 |---|---|
 | Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The next run catches up; re-run by hand if needed. |
 | Valuation or flows panel empty for a day | that source failed (stderr in the `export` log) or the stock is an ETF (no valuation upstream). |
+| Valuation shows a red warning (`db has no time column`) | a Postgres target without `format: table`; fixed in v0.0.5 — every Postgres target declares it and `tests/test_assets.py` checks. |
 | Live tiles empty | the poller restarted while the market was closed and Prometheus holds no sample from the last 3 days (long holiday) — values return at the next session's first poll; no usable bid or ask and no earlier price; or MIS blocking: `tw_stock_poll_errors_total` rising. |
 | Live tiles do not change outside trading hours | expected: they show the last session's closing price while closed; `Market open` shows Closed. |
 | Names show as codes | only backfill has run; the first daily run fills in names. |
