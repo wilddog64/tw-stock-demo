@@ -15,6 +15,8 @@ Database `stockdemo`, user `stockdemo`, Service `stock-demo-pg:5432`.
 same files again changes nothing. For `ticker`, an incoming name equal to the code (what backfill writes, since it has
 no name source) keeps the existing real name.
 
+`grafana_ro` is the Grafana database role: SELECT only, read-only by default, with a 30 s statement timeout and a five-connection limit.
+
 ## CSV files (exporter output)
 
 | File | Header |

@@ -1,5 +1,9 @@
-.PHONY: test lint
+.PHONY: test lint test-sql
 test:
 	python3 -m pytest -q tests
 lint:
 	@if python3 -m pyflakes --version >/dev/null 2>&1; then python3 -m pyflakes stockdemo tests; else python3 -m py_compile stockdemo/*.py tests/*.py; fi
+
+test-sql:
+	docker run --rm -v "$(CURDIR)":/src:ro postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 \
+	  sh -c 'apk add --no-cache python3 py3-pytest py3-yaml >/dev/null && cp -r /src /work && chown -R postgres /work && cd /work && su postgres -c "REQUIRE_PSQL=1 python3 -m pytest -q -rs tests/test_sql.py"'
