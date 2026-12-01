@@ -10,12 +10,44 @@ def test_hours_and_gate():
     assert not market_open(datetime(2026,11,28,10,0,tzinfo=TZ))
     calls=[]; p=Poller(fetcher=lambda u:calls.append(u) or {},clock=lambda:datetime(2026,11,28,10,0,tzinfo=TZ))
     assert not p.poll_once() and not calls
-    p.clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ); assert p.poll_once() and calls
+    p.clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ); assert p.poll_once() and calls and p.errors==0
 
 def test_backoff():
     p=Poller(fetcher=lambda u:(_ for _ in ()).throw(OSError()),interval=10,clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ))
-    for v in [20,40,80,120,120]: p.poll_once(); assert p.interval==v
-    p.fetcher=lambda u:{"msgArray":[]}; p.poll_once(); assert p.interval==10
+    for v in [20,40,80,120,120]: assert not p.poll_once() and p.errors>0; assert p.interval==v
+    p.fetcher=lambda u:{"msgArray":[]}; assert p.poll_once() and p.errors==5 and p.interval==10
+
+def test_keeps_price_when_snapshot_has_no_usable_price():
+    responses=iter([
+        {"msgArray":[{"c":"2330","z":"100","y":"90","tlong":"1000"}]},
+        {"msgArray":[{"c":"2330","z":"-","y":"80","tlong":"2000"}]},
+        {"msgArray":[{"c":"2330","z":"110","y":"80","tlong":"3000"}]},
+    ])
+    p=Poller(fetcher=lambda url:next(responses),clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ))
+    assert p.poll_once() and p.errors==0
+    assert p.values["2330"]["last_price"]==Decimal("100")
+    assert p.poll_once() and p.errors==0
+    kept=p.values["2330"]
+    assert kept["last_price"]==Decimal("100") and kept["price_source"]=="kept"
+    assert kept["change_percent"]==Decimal("25")
+    exposition=metrics(p)
+    assert 'tw_stock_last_price{code="2330",market="tse"} 100' in exposition
+    assert 'tw_stock_change_percent{code="2330",market="tse"} 25' in exposition
+    assert p.poll_once() and p.errors==0
+    assert p.values["2330"]["last_price"]==Decimal("110")
+    assert p.values["2330"]["price_source"]=="trade"
+
+def test_kept_price_without_previous_close_has_no_change():
+    responses=iter([
+        {"msgArray":[{"c":"2330","z":"100","y":"90","tlong":"1000"}]},
+        {"msgArray":[{"c":"2330","z":"-","tlong":"2000"}]},
+    ])
+    p=Poller(fetcher=lambda url:next(responses),clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ))
+    assert p.poll_once() and p.errors==0
+    assert p.poll_once() and p.errors==0
+    assert p.values["2330"]["last_price"]==Decimal("100")
+    assert p.values["2330"]["price_source"]=="kept"
+    assert p.values["2330"]["change_percent"] is None
 
 def test_metrics():
     p=Poller(clock=lambda:datetime(2026,11,30,10,0,tzinfo=TZ)); p.values={"2330":{"last_price":Decimal("2280"),"prev_close":Decimal("2180"),"change_percent":Decimal("4.587155963302752293577981651"),"timestamp":Decimal("1796020200")}}

@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.0.2 (unreleased)
+## v0.0.3 (2026-11-30)
+
+- Keep live prices available between trades using the nested last trade (`trade.z`), bid/ask midpoint, one-sided quote,
+  or last known price.
+
+## v0.0.2 (2026-11-30)
 
 - Hub readiness: least-privilege Grafana reader, sidecar dashboard ConfigMap, ArgoCD sync ordering and backfill hook.
 - Review fixes: bounded backfill hook (one retry, 30 minutes) and Postgres TCP readiness probe.

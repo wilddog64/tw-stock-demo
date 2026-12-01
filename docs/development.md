@@ -10,7 +10,7 @@ every test that needs data loads a captured response from `tests/fixtures/`.
 
 | File | Covers |
 |---|---|
-| `tests/test_parse.py` | each source's parser: ROC dates, numbers, dropped no-trade bars, T86 columns, MIS `z` vs `pz` |
+| `tests/test_parse.py` | each source's parser: ROC dates, numbers, dropped no-trade bars, T86 columns, MIS trade/last-trade/mid/one-side prices |
 | `tests/test_export.py` | the four CSVs and headers, degraded sources, exit codes, backfill throttle and FinMind fallback |
 | `tests/test_live.py` | trading-hours gate, backoff, `/metrics` text, label escaping, minimum interval |
 | `tests/test_assets.py` | manifests render and follow the rules below; the ConfigMap matches the source files; dashboard datasources |
@@ -32,7 +32,7 @@ fixture README.
 
 - Standard library only in the app (no requests, pandas, psycopg …).
 - No network in tests.
-- Prices are `Decimal`, never float. Never store a bar with a missing price. Never report `pz` as the last price.
+- Prices are `Decimal`, never float. Never store a bar with a missing price. Live prices follow top-level trade → nested last trade (`trade.z`) → mid → one side → kept; `pz` itself stays unused.
 - Never call MIS outside trading hours or more often than every 5 s; keep at least 3 s between TWSE backfill calls.
 - Manifests: everything in `stock-demo`, images pinned by digest, non-root with limits, no Secret objects, no
   ClusterRole, no ServiceAccount token mount. The code lives once, in `stockdemo/` and `sql/`; the root

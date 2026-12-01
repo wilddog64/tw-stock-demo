@@ -20,7 +20,19 @@ class Poller:
     def poll_once(self):
         if not market_open(self.clock()): return False
         try:
-            self.values.update(parse_mis(self.fetcher(self.url()))); self.interval=self.base; return True
+            rows=parse_mis(self.fetcher(self.url()))
+            for code,row in rows.items():
+                previous=self.values.get(code, {})
+                if row.get("last_price") is None and previous.get("last_price") is not None:
+                    row["last_price"]=previous["last_price"]
+                    row["price_source"]="kept"
+                    prev_close=row.get("prev_close")
+                    row["change_percent"]=(
+                        (row["last_price"]-prev_close)/prev_close*100
+                        if prev_close not in (None, 0) else None
+                    )
+                self.values[code]=row
+            self.interval=self.base; return True
         except Exception:
             self.errors+=1; self.interval=min(120,self.interval*2); return False
     def run(self):
