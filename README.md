@@ -7,8 +7,8 @@ Prometheus (kube-prometheus-stack).
   and TPEx open data, loaded into PostgreSQL by a CronJob after both exchanges publish.
 - **Live quotes:** a poller reads delayed quotes from the TWSE MIS endpoint during Taipei trading hours and serves them
   as Prometheus metrics.
-- **Dashboard:** a K-line (candlestick) chart with MA5/MA20/MA60, institutional flows, a valuation table and live price
-  tiles, switchable by stock code.
+- **Dashboard:** K-line with red-up / green-down candles and MA5/MA10/MA20/MA60, a volume pane, a low-point marker,
+  institutional flows, valuation and live price tiles, switchable by stock code.
 
 Data is delayed and for demonstration only. It is not investment advice.
 

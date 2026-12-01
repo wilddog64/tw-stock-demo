@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.4 (unreleased)
+
+- Taiwan K-line colors, MA10, volume pane, low marker, Chinese names in the picker, fixed uid, live tiles readable on any range.
+
 ## v0.0.3 (2026-11-30)
 
 - Keep live prices available between trades using the nested last trade (`trade.z`), bid/ask midpoint, one-sided quote,

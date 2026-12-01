@@ -44,14 +44,20 @@ header only.
 
 ## Dashboard (`dashboards/tw-stock-demo.json`)
 
-Variable `code` (`SELECT code FROM ticker ORDER BY code`). Postgres panels quote it with `${code:sqlstring}`.
+Dashboard uid is `tw-stock-demo`, with a default range of the last 6 months, timezone `Asia/Taipei`, and a shared
+crosshair. Variable `code` uses `SELECT code || CASE WHEN name <> code THEN ' ' || name ELSE '' END AS __text, code AS
+__value FROM ticker ORDER BY code`; it shows a code with its Chinese name after the daily job writes names, and the
+bare code before then. Postgres panels quote the selected value with `${code:sqlstring}`.
 
 | Panel | Type | Source |
 |---|---|---|
-| K-line and volume | candlestick | `daily_bar` with MA5, MA20, MA60 (window averages over `close`) |
+| K-line | candlestick | `daily_bar`; Taiwan colors (red up, green down) and MA5, MA10, MA20, MA60 lines from window averages over `close` |
+| Volume | bars below K-line | `daily_bar`; red on up days, green on down days, with flat days counted as up |
+| Low | annotation | Vertical line on the K-line at the lowest low in the visible range; hover text `Low <price>` |
 | Institutional net flows | time series (bars) | `inst_flow`: foreign, trust, dealer |
-| Valuation | table | latest `valuation` row per code |
-| Last price, Change percent | stat | `tw_stock_last_price`, `tw_stock_change_percent` for `$code` |
-| Market open | stat | `tw_stock_market_open` |
+| Valuation | table | Latest `valuation` row for every code, independent of the picker |
+| Last price | stat | Instant query: newest `tw_stock_last_price` sample per code within the last 3 days, merged across poller pods |
+| Change percent | stat | Instant query: newest `tw_stock_change_percent` sample per code within the last 3 days, merged across poller pods; green below 0, red at or above 0 |
+| Market open | stat | `tw_stock_market_open` (Open / Closed) |
 
 Datasources are referenced by uid only: `tw-stock-pg` (Postgres) and `prometheus`.
