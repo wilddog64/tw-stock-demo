@@ -2,6 +2,41 @@ import json, pathlib, subprocess, shutil
 import pytest
 
 
+def live_tile_problems(dashboard) -> list[str]:
+    problems = []
+    panels = {panel["id"]: panel for panel in dashboard["panels"]}
+    for panel in dashboard["panels"]:
+        if panel.get("datasource", {}).get("type") != "prometheus":
+            continue
+        for target in panel.get("targets", []):
+            if target.get("instant") is not True or target.get("range") is not False:
+                problems.append(f"panel {panel['id']} target must be instant and not range")
+            expr = target.get("expr", "")
+            if expr.count("(") != expr.count(")"):
+                problems.append(f"panel {panel['id']} target expression has unbalanced parentheses")
+    for panel_id, metric in ((4, "tw_stock_last_price"), (5, "tw_stock_change_percent")):
+        expected = f'max by (code) (last_over_time({metric}{{code="$code"}}[3d]) and (max_over_time(timestamp({metric}{{code="$code"}})[3d:1m]) == on (code) group_left () max by (code) (max_over_time(timestamp({metric}{{code="$code"}})[3d:1m]))))'
+        if panels[panel_id]["targets"][0].get("expr") != expected:
+            problems.append(f"panel {panel_id} has the wrong expression")
+    if panels[6]["targets"][0].get("expr") != "max(tw_stock_market_open)":
+        problems.append("panel 6 has the wrong expression")
+    return problems
+
+
+def _overrides_by_name(panel):
+    return {o["matcher"]["options"]: o["properties"] for o in panel.get("fieldConfig", {}).get("overrides", [])}
+
+
+def _disjoint(panels):
+    for i, left in enumerate(panels):
+        a = left["gridPos"]
+        for right in panels[i + 1:]:
+            b = right["gridPos"]
+            if a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]:
+                return False
+    return True
+
+
 def test_dashboard():
     dashboard=pathlib.Path("dashboards/tw-stock-demo.json").read_text()
     assert "'$code'" not in dashboard and "${code:sqlstring}" in dashboard
@@ -112,3 +147,69 @@ def test_deploy_yaml_has_no_duplicate_keys():
     StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,construct_mapping)
     for manifest in sorted(pathlib.Path("deploy").glob("*.yaml"))+[pathlib.Path("kustomization.yaml")]:
         list(yaml.load_all(manifest.read_text(),Loader=StrictLoader))
+
+
+def test_dashboard_v004a_features():
+    d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    assert d["uid"] == "tw-stock-demo"
+    assert d["time"] == {"from": "now-6M", "to": "now"}
+    assert d["timezone"] == "Asia/Taipei" and d["graphTooltip"] == 1
+    panels = {p["id"]: p for p in d["panels"]}
+    assert len(panels) == len(d["panels"])
+    candle = panels[1]
+    assert candle["title"] == "K-line"
+    assert candle["options"]["colors"]["up"] == "red"
+    assert candle["options"]["colors"]["down"] == "green"
+    assert candle["options"]["includeAllFields"] is True
+    assert candle["options"]["mode"] == "candles"
+    assert "volume" not in candle["options"]["fields"]
+    sql = candle["targets"][0]["rawSql"]
+    for part in ("AS ma5", "AS ma10", "AS ma20", "AS ma60", "9 PRECEDING"):
+        assert part in sql
+    assert "SELECT trade_date AS time, open, high, low, close," in sql
+    overrides = _overrides_by_name(candle)
+    for name in ("ma5", "ma10", "ma20", "ma60"):
+        assert name in overrides
+        color = next(prop["value"] for prop in overrides[name] if prop["id"] == "color")
+        assert color["mode"] == "fixed" and color["fixedColor"] not in {"red", "green"}
+
+    volume = panels[7]
+    assert volume["title"] == "Volume" and volume["type"] == "timeseries"
+    assert volume["fieldConfig"]["defaults"]["custom"]["drawStyle"] == "bars"
+    volume_sql = volume["targets"][0]["rawSql"]
+    assert "AS up_volume" in volume_sql and "AS down_volume" in volume_sql and "${code:sqlstring}" in volume_sql
+    volume_overrides = _overrides_by_name(volume)
+    for name, expected in (("up_volume", "red"), ("down_volume", "green")):
+        prop = next(p for p in volume_overrides[name] if p["id"] == "color")
+        assert prop["value"] == {"mode": "fixed", "fixedColor": expected}
+
+    low = next(a for a in d["annotations"]["list"] if a["name"] == "Low")
+    assert low["datasource"]["uid"] == "tw-stock-pg"
+    for part in ("${code:sqlstring}", "$__timeFilter(trade_date)", "ORDER BY low", "LIMIT 1"):
+        assert part in low["target"]["rawSql"]
+    assert low["filter"] == {"exclude": False, "ids": [1]}
+
+    assert live_tile_problems(d) == []
+    bad = json.loads(json.dumps(d))
+    next(p for p in bad["panels"] if p["id"] == 4)["targets"][0].pop("instant")
+    assert live_tile_problems(bad)
+    bad = json.loads(json.dumps(d))
+    next(p for p in bad["panels"] if p["id"] == 5)["targets"][0]["expr"] = 'max by (code) (last_over_time(tw_stock_change_percent{code="$code"}[3d]))'
+    assert live_tile_problems(bad)
+    bad = json.loads(json.dumps(d))
+    panel4_expr = next(p for p in bad["panels"] if p["id"] == 4)["targets"][0]["expr"]
+    next(p for p in bad["panels"] if p["id"] == 4)["targets"][0]["expr"] = panel4_expr[:-1]
+    assert live_tile_problems(bad)
+    assert panels[4]["options"]["colorMode"] == "none"
+    assert panels[5]["fieldConfig"]["defaults"]["unit"] == "percent"
+    assert panels[5]["fieldConfig"]["defaults"]["thresholds"]["steps"] == [{"color": "green", "value": None}, {"color": "red", "value": 0}]
+    assert panels[6]["fieldConfig"]["defaults"]["mappings"][0]["options"] == {"0": {"text": "Closed", "color": "gray"}, "1": {"text": "Open", "color": "red"}}
+    assert "AS __text" in d["templating"]["list"][0]["query"] and "AS __value" in d["templating"]["list"][0]["query"]
+
+    expected_grid = {1:{"x":0,"y":0,"w":16,"h":9},7:{"x":0,"y":9,"w":16,"h":4},2:{"x":16,"y":0,"w":8,"h":13},3:{"x":0,"y":13,"w":8,"h":8},4:{"x":8,"y":13,"w":6,"h":5},5:{"x":14,"y":13,"w":6,"h":5},6:{"x":20,"y":13,"w":4,"h":5}}
+    for panel_id, grid in expected_grid.items():
+        assert panels[panel_id]["gridPos"] == grid
+    assert _disjoint(d["panels"])
+    overlapping = json.loads(json.dumps(d["panels"][:2]))
+    overlapping[1]["gridPos"] = dict(overlapping[0]["gridPos"])
+    assert not _disjoint(overlapping)

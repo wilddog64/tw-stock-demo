@@ -1,15 +1,423 @@
 {
   "title": "Taiwan Stock Demo — delayed data for demonstration",
   "schemaVersion": 41,
-  "version": 1,
+  "version": 2,
   "refresh": "1m",
-  "templating": {"list": [{"name": "code", "type": "query", "datasource": {"type": "grafana-postgresql-datasource", "uid": "tw-stock-pg"}, "query": "SELECT code FROM ticker ORDER BY code", "refresh": 1, "current": {"text": "2330", "value": "2330"}}]},
+  "templating": {
+    "list": [
+      {
+        "name": "code",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "tw-stock-pg"
+        },
+        "query": "SELECT code || CASE WHEN name <> code THEN ' ' || name ELSE '' END AS __text, code AS __value FROM ticker ORDER BY code",
+        "refresh": 1,
+        "current": {
+          "text": "2330",
+          "value": "2330"
+        }
+      }
+    ]
+  },
   "panels": [
-    {"id":1,"title":"K-line and volume","type":"candlestick","datasource":{"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"},"targets":[{"rawQuery":true,"format":"table","rawSql":"WITH bars AS (SELECT trade_date AS time, open, high, low, close, volume, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60 FROM daily_bar WHERE code = ${code:sqlstring}) SELECT * FROM bars ORDER BY time"}],"gridPos":{"h":12,"w":16,"x":0,"y":0}},
-    {"id":2,"title":"Institutional net flows","type":"timeseries","datasource":{"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"},"targets":[{"rawSql":"SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code=${code:sqlstring} ORDER BY trade_date"}],"fieldConfig":{"defaults":{"custom":{"drawStyle":"bars"}},"overrides":[]},"gridPos":{"h":8,"w":8,"x":16,"y":0}},
-    {"id":3,"title":"Valuation","type":"table","datasource":{"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"},"targets":[{"rawSql":"SELECT DISTINCT ON (code) code, trade_date, pe, dividend_yield, pb FROM valuation ORDER BY code, trade_date DESC"}],"gridPos":{"h":8,"w":8,"x":0,"y":12}},
-    {"id":4,"title":"Last price","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tw_stock_last_price{code=\"$code\"}"}],"gridPos":{"h":5,"w":6,"x":8,"y":12}},
-    {"id":5,"title":"Change percent","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tw_stock_change_percent{code=\"$code\"}"}],"gridPos":{"h":5,"w":6,"x":14,"y":12}},
-    {"id":6,"title":"Market open","type":"stat","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"tw_stock_market_open"}],"gridPos":{"h":5,"w":4,"x":20,"y":12}}
-  ]
+    {
+      "id": 1,
+      "title": "K-line",
+      "type": "candlestick",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60 FROM daily_bar WHERE code = ${code:sqlstring}) SELECT * FROM bars ORDER BY time"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 9
+      },
+      "options": {
+        "mode": "candles",
+        "candleStyle": "candles",
+        "colorStrategy": "open-close",
+        "colors": {
+          "up": "red",
+          "down": "green",
+          "flat": "gray"
+        },
+        "includeAllFields": true,
+        "fields": {
+          "open": "open",
+          "high": "high",
+          "low": "low",
+          "close": "close"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma5"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2cc0c"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8ab8ff"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma20"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ca95e5"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma60"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "title": "Volume",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT trade_date AS time, CASE WHEN close >= open THEN volume END AS up_volume, CASE WHEN close < open THEN volume END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} ORDER BY trade_date"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "up_volume"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "down_volume"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 16,
+        "h": 4
+      }
+    },
+    {
+      "id": 2,
+      "title": "Institutional net flows",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code=${code:sqlstring} ORDER BY trade_date"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 13
+      }
+    },
+    {
+      "id": 3,
+      "title": "Valuation",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawSql": "SELECT DISTINCT ON (code) code, trade_date, pe, dividend_yield, pb FROM valuation ORDER BY code, trade_date DESC"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      }
+    },
+    {
+      "id": 4,
+      "title": "Last price",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max by (code) (last_over_time(tw_stock_last_price{code=\"$code\"}[3d]) and (max_over_time(timestamp(tw_stock_last_price{code=\"$code\"})[3d:1m]) == on (code) group_left () max by (code) (max_over_time(timestamp(tw_stock_last_price{code=\"$code\"})[3d:1m]))))",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 6,
+        "h": 5
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "none"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Change percent",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max by (code) (last_over_time(tw_stock_change_percent{code=\"$code\"}[3d]) and (max_over_time(timestamp(tw_stock_change_percent{code=\"$code\"})[3d:1m]) == on (code) group_left () max by (code) (max_over_time(timestamp(tw_stock_change_percent{code=\"$code\"})[3d:1m]))))",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 14,
+        "y": 13,
+        "w": 6,
+        "h": 5
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "Market open",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max(tw_stock_market_open)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "gridPos": {
+        "x": 20,
+        "y": 13,
+        "w": 4,
+        "h": 5
+      },
+      "options": {
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Closed",
+                  "color": "gray"
+                },
+                "1": {
+                  "text": "Open",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    }
+  ],
+  "uid": "tw-stock-demo",
+  "time": {
+    "from": "now-6M",
+    "to": "now"
+  },
+  "timezone": "Asia/Taipei",
+  "graphTooltip": 1,
+  "annotations": {
+    "list": [
+      {
+        "name": "Low",
+        "enable": true,
+        "iconColor": "blue",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "tw-stock-pg"
+        },
+        "target": {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT trade_date AS time, 'Low ' || low::text AS text FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY low, trade_date LIMIT 1"
+        },
+        "filter": {
+          "exclude": false,
+          "ids": [
+            1
+          ]
+        }
+      }
+    ]
+  }
 }
