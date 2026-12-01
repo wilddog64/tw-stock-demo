@@ -39,7 +39,7 @@ spec:
               valueFrom: {secretKeyRef: {name: stock-demo-pg, key: password}}
           ports: [{containerPort: 5432}]
           readinessProbe:
-            exec: {command: [pg_isready, -U, stockdemo, -d, stockdemo]}
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, stockdemo, -d, stockdemo]}
             periodSeconds: 5
           securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 70}
           resources:

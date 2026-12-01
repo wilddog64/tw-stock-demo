@@ -78,9 +78,13 @@ def test_hub_ready_assets():
         script=container["command"][2]
         assert script.count("GRAFANA_RO_PASSWORD")==1
         assert '[ -n "$GRAFANA_RO_PASSWORD" ]' in script
-        assert "PASSWORD=" not in script and "-v ro_password" not in script and "psql -c" not in script
+        assert "PASSWORD=" not in script and "-v ro_password" not in script and " -c " not in script
         assert [script.index(f"-f /app/{f}") for f in ("schema.sql","roles.sql","load.sql")] == sorted(script.index(f"-f /app/{f}") for f in ("schema.sql","roles.sql","load.sql"))
-        assert "roles.sql" in str(manifest["spec"])
+        pod_spec = manifest["spec"]["jobTemplate"]["spec"]["template"]["spec"] if manifest["kind"] == "CronJob" else manifest["spec"]["template"]["spec"]
+        app_volume = next(v for v in pod_spec["volumes"] if v["name"] == "app")
+        assert {"key": "roles.sql", "path": "roles.sql"} in app_volume["configMap"]["items"]
+    assert job["spec"]["backoffLimit"] == 1
+    assert job["spec"]["activeDeadlineSeconds"] == 1800
     assert "argocd.argoproj.io/hook" not in cron["metadata"].get("annotations",{})
     assert job["metadata"]["annotations"]["argocd.argoproj.io/hook"]=="Sync"
     assert job["metadata"]["annotations"]["argocd.argoproj.io/hook-delete-policy"]=="BeforeHookCreation"
@@ -90,7 +94,7 @@ def test_hub_ready_assets():
         if wave is not None: assert d["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"]==wave
     pg=next(d for d in docs if d["kind"]=="StatefulSet")
     probe=pg["spec"]["template"]["spec"]["containers"][0]["readinessProbe"]
-    assert probe["exec"]["command"]==["pg_isready","-U","stockdemo","-d","stockdemo"] and probe["periodSeconds"]==5
+    assert probe["exec"]["command"]==["pg_isready","-h","127.0.0.1","-U","stockdemo","-d","stockdemo"] and probe["periodSeconds"]==5
 
 
 def test_deploy_yaml_has_no_duplicate_keys():

@@ -3,6 +3,7 @@
 ## v0.0.2 (unreleased)
 
 - Hub readiness: least-privilege Grafana reader, sidecar dashboard ConfigMap, ArgoCD sync ordering and backfill hook.
+- Review fixes: bounded backfill hook (one retry, 30 minutes) and Postgres TCP readiness probe.
 
 - Documentation: README, architecture, data sources, data model, operations, development.
 

@@ -80,13 +80,16 @@ def test_sql_upserts_are_idempotent(tmp_path):
 
 def test_cronjob_load_without_optional_reader_password(tmp_path):
     import os
-    import yaml
 
     psql, pg_ctl, initdb = (shutil.which(name) for name in ("psql", "pg_ctl", "initdb"))
     if not all((psql, pg_ctl, initdb)):
         if os.environ.get("REQUIRE_PSQL") == "1":
             pytest.fail("REQUIRE_PSQL=1 but psql/pg_ctl/initdb not installed")
         pytest.skip("psql/pg_ctl/initdb not installed")
+    if os.environ.get("REQUIRE_PSQL") == "1":
+        import yaml
+    else:
+        yaml = pytest.importorskip("yaml")
     root=Path(__file__).resolve().parents[1]
     cron=yaml.safe_load_all((root/"deploy/jobs.yaml").read_text())
     cron_doc=next(d for d in cron if d["kind"]=="CronJob")

@@ -71,7 +71,8 @@ Everything is in namespace `stock-demo` (render with `kubectl kustomize .`):
 
 Every container runs non-root with `allowPrivilegeEscalation: false`, requests and limits. No pod mounts a
 ServiceAccount token. There is no ClusterRole. The database password comes from Secret `stock-demo-pg` (key
-`password`), which this repo does not create: M2 adds an ExternalSecret that syncs it from Vault.
+`password` and optional `grafana_password`), which this repo does not create: M2 adds an ExternalSecret that
+syncs it from Vault.
 
 ## ArgoCD ordering
 
