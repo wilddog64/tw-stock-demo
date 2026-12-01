@@ -23,8 +23,9 @@ the parsers are written against those exact formats.
 - **ETFs** (such as 0050) are absent from `BWIBBU_ALL`, so they have no valuation rows.
 - **T86 columns:** foreign net = column 4 (foreign investors excluding foreign dealers) + column 7 (foreign dealers);
   trust = 10; dealers = 11; total = 18. The four add up to the total.
-- **MIS fields:** `z` = last trade price (`-` before the first trade), `y` = previous close, `tlong` = quote time in
-  ms. `pz` is a best-bid fallback and is deliberately never used as the price.
+- **MIS fields:** `z` = last trade price (`-` on every snapshot that is not a trade), `y` = previous close,
+  `tlong` = quote time in ms. `b` and `a` contain `_`-separated best bids and asks, best first. The poller uses
+  trade → midpoint → one side → kept price; `pz` remains unused.
 - **Publishing times:** TPEx publishes the day's close earlier than TWSE. The CronJob runs at 15:30 Taipei, after both.
 
 ## Rate limits and etiquette

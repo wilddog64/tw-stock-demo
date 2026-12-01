@@ -40,8 +40,36 @@ def test_tpex_finmind(fixture_data):
 
 def test_mis(fixture_data):
     d=fixture_data("twse_mis_20261130.json"); d["msgArray"]=[{"c":"2317","z":"227.5","pz":"228.0","y":"220","tlong":"1000"}]
-    r=parse.parse_mis(d)["2317"]; assert r["last_price"]==Decimal("227.5") and r["change_percent"]==Decimal("3.409090909090909090909090909")
-    d["msgArray"][0]["z"]="-"; assert parse.parse_mis(d)["2317"]["last_price"] is None
+    d["msgArray"][0].update(b="220_",a="230_")
+    r=parse.parse_mis(d)["2317"]; assert r["last_price"]==Decimal("227.5") and r["price_source"]=="trade" and r["change_percent"]==Decimal("3.409090909090909090909090909")
+    d["msgArray"][0].update(z="-",b="220_",a="230_")
+    r=parse.parse_mis(d)["2317"]; assert r["last_price"]==Decimal("225") and r["price_source"]=="mid"
+    d["msgArray"][0].update(b="-",a="-")
+    assert parse.parse_mis(d)["2317"]["last_price"] is None
+
+def test_mis_price_fallbacks_and_intraday_fixture(fixture_data):
+    data=fixture_data("twse_mis_20261201_intraday.json")
+    expected={"2330":"2307.5","2317":"227.25","2454":"4097.5","0050":"98.525","6488":"610.5"}
+    rows=parse.parse_mis(data)
+    assert set(rows)==set(expected)
+    for code,price in expected.items():
+        assert rows[code]["last_price"]==Decimal(price)
+        assert rows[code]["price_source"]=="mid"
+        assert isinstance(rows[code]["change_percent"],Decimal)
+
+    traded=parse.parse_mis({"msgArray":[{"c":"2330","z":"11","b":"10_","a":"20_","y":"9"}]})["2330"]
+    assert traded["last_price"]==Decimal("11") and traded["price_source"]=="trade"
+    bid=parse.parse_mis({"msgArray":[{"c":"2330","z":"-","b":"10_","a":"-","y":"9"}]})["2330"]
+    ask=parse.parse_mis({"msgArray":[{"c":"2330","z":"-","b":"-","a":"12_","y":"9"}]})["2330"]
+    missing=parse.parse_mis({"msgArray":[{"c":"2330","z":"-","y":"9"}]})["2330"]
+    assert bid["last_price"]==Decimal("10") and bid["price_source"]=="bid"
+    assert ask["last_price"]==Decimal("12") and ask["price_source"]=="ask"
+    assert missing["last_price"] is None and missing["price_source"] is None
+
+def test_mis_after_close_fixture_remains_trade(fixture_data):
+    rows=parse.parse_mis(fixture_data("twse_mis_20261130.json"))
+    assert rows["2330"]["price_source"]=="trade"
+    assert rows["2330"]["last_price"]==Decimal("2280.0000")
 
 def test_nonfinite_and_missing_mis_timestamp():
     assert parse.number("NaN") is None and parse.number("Infinity") is None and parse.number("X0.00") is None

@@ -95,7 +95,20 @@ def parse_mis(data, configured=None):
         code=str(r.get("c", "")); market=configured.get(code)
         if not market:continue
         z,y=number(r.get("z")),number(r.get("y")); prev=y
-        change=((z-y)/y*100) if z is not None and y not in (None, Decimal(0)) else None
+        bid_values=str(r.get("b", "")).split("_"); ask_values=str(r.get("a", "")).split("_")
+        bid=number(bid_values[0]) if bid_values else None
+        ask=number(ask_values[0]) if ask_values else None
+        if z is not None:
+            last_price,price_source=z,"trade"
+        elif bid is not None and bid > 0 and ask is not None and ask > 0:
+            last_price,price_source=(bid+ask)/2,"mid"
+        elif bid is not None and bid > 0:
+            last_price,price_source=bid,"bid"
+        elif ask is not None and ask > 0:
+            last_price,price_source=ask,"ask"
+        else:
+            last_price,price_source=None,None
+        change=((last_price-y)/y*100) if last_price is not None and y not in (None, Decimal(0)) else None
         tlong=number(r.get("tlong")); timestamp=tlong/1000 if tlong is not None and tlong > 0 else None
-        out[code]=dict(code=code, market=market, last_price=z, prev_close=prev, change_percent=change, timestamp=timestamp)
+        out[code]=dict(code=code, market=market, last_price=last_price, price_source=price_source, prev_close=prev, change_percent=change, timestamp=timestamp)
     return out

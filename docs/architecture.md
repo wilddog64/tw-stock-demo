@@ -53,7 +53,7 @@ pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine`
 | `BWIBBU_ALL`, `T86` or TPEx fails | that CSV is header-only, the rest load, exit 0 (message on stderr) |
 | A TWSE backfill month fails | that month comes from FinMind instead |
 | An MIS poll fails | `tw_stock_poll_errors_total` goes up, old values stay, the interval doubles up to 120 s, reset on success |
-| A quote has no trade yet (`z` is `-`) | no `tw_stock_last_price` sample for that stock (never the best-bid fallback `pz`) |
+| A quote has no trade (`z` is `-`) | report bid/ask midpoint, else the one available side, else keep the last price |
 
 ## Kubernetes objects
 

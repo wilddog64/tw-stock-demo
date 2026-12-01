@@ -58,6 +58,6 @@ Run the SQL integration tests with `make test-sql`.
 |---|---|
 | Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The next run catches up; re-run by hand if needed. |
 | Valuation or flows panel empty for a day | that source failed (stderr in the `export` log) or the stock is an ETF (no valuation upstream). |
-| Live tiles empty | outside trading hours (check `tw_stock_market_open`), no trade yet today, or MIS blocking: `tw_stock_poll_errors_total` rising. |
+| Live tiles empty | outside trading hours (check `tw_stock_market_open`), no usable bid or ask and no earlier price, or MIS blocking: `tw_stock_poll_errors_total` rising. |
 | Names show as codes | only backfill has run; the first daily run fills in names. |
 | Postgres pod not starting | the Secret `stock-demo-pg` is missing, or the PVC cannot bind (no default StorageClass). |
