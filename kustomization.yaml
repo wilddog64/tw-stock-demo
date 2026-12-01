@@ -18,9 +18,9 @@ configMapGenerator:
       - schema.sql=sql/schema.sql
       - load.sql=sql/load.sql
       - roles.sql=sql/roles.sql
-  - name: tw-stock-demo-dashboard
+  - name: tw-stock-demo-dashboard-v2
     files:
-      - tw-stock-demo.json=dashboards/tw-stock-demo.json
+      - tw-stock-demo-v2.json=dashboards/tw-stock-demo.json
     options:
       disableNameSuffixHash: true
       labels:

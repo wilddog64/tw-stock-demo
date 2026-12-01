@@ -14,8 +14,9 @@ Load into any Postgres from the CSV directory (the loader reads the CSVs by rela
 
     cd out && psql -v ON_ERROR_STOP=1 -f ../sql/schema.sql -f ../sql/load.sql
 
-Serve live metrics (port 8000). Outside Taipei trading hours it makes no calls, so prices only appear on weekdays
-09:00–13:35 Taipei (17:00–21:35 Pacific, Sunday to Thursday, in winter).
+Serve live metrics (port 8000). The poller makes no calls outside trading hours. Prices change only during weekday trading
+hours 09:00–13:35 Taipei (17:00–21:35 Pacific, Sunday to Thursday, in winter); outside them the tiles keep the last
+session's closing price.
 For each snapshot, the poller uses top-level `z`, then nested `trade.z`, then the bid/ask midpoint, one side, or the last
 known price.
 
@@ -39,6 +40,10 @@ Requirements: kube-prometheus-stack (for the ServiceMonitor and Grafana), a defa
 
 The dashboard ConfigMap is created by `kubectl apply -k .`; when Grafana’s sidecar watches all namespaces, no manual import is needed. Add a Grafana Postgres datasource with uid `tw-stock-pg` (host `stock-demo-pg.stock-demo:5432`, database `stockdemo`, user `grafana_ro`, password from Secret key `grafana_password`).
 
+Upgrading from v0.0.3 with `kubectl apply -k`: the dashboard ConfigMap is renamed to
+`tw-stock-demo-dashboard-v2`; `apply` does not prune, so delete the old one once:
+`kubectl -n stock-demo delete configmap tw-stock-demo-dashboard`. ArgoCD (prune) does this by itself.
+
 On the hub cluster this is M2's job: an ArgoCD app pointing at the repo root, an ExternalSecret that syncs the password
 from Vault, and the datasource and dashboard provisioned through the Grafana sidecars. Do not apply by hand there.
 
@@ -60,6 +65,7 @@ Run the SQL integration tests with `make test-sql`.
 |---|---|
 | Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The next run catches up; re-run by hand if needed. |
 | Valuation or flows panel empty for a day | that source failed (stderr in the `export` log) or the stock is an ETF (no valuation upstream). |
-| Live tiles empty | outside trading hours (check `tw_stock_market_open`), no usable bid or ask and no earlier price, or MIS blocking: `tw_stock_poll_errors_total` rising. |
+| Live tiles empty | the poller restarted while the market was closed and Prometheus holds no sample from the last 3 days (long holiday) — values return at the next session's first poll; no usable bid or ask and no earlier price; or MIS blocking: `tw_stock_poll_errors_total` rising. |
+| Live tiles do not change outside trading hours | expected: they show the last session's closing price while closed; `Market open` shows Closed. |
 | Names show as codes | only backfill has run; the first daily run fills in names. |
 | Postgres pod not starting | the Secret `stock-demo-pg` is missing, or the PVC cannot bind (no default StorageClass). |

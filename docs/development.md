@@ -13,8 +13,9 @@ every test that needs data loads a captured response from `tests/fixtures/`.
 | `tests/test_parse.py` | each source's parser: ROC dates, numbers, dropped no-trade bars, T86 columns, MIS trade/last-trade/mid/one-side prices |
 | `tests/test_export.py` | the four CSVs and headers, degraded sources, exit codes, backfill throttle and FinMind fallback |
 | `tests/test_live.py` | trading-hours gate, backoff, `/metrics` text, label escaping, minimum interval |
-| `tests/test_assets.py` | manifests render and follow the rules below; the ConfigMap matches the source files; dashboard datasources |
-| `tests/test_sql.py` | load twice gives the same rows; backfill keeps real names (skips unless `psql`, `pg_ctl` and `initdb` are installed) |
+| `tests/test_assets.py` | manifests render and follow the rules below; the ConfigMap matches the source files; dashboard structure (colors, panels, live-tile queries, layout) and datasources |
+| `tests/test_sql.py` | load twice gives the same rows; backfill keeps real names; also runs the dashboard SQL (`make test-sql`; skips unless `psql`, `pg_ctl` and `initdb` are installed) |
+| `tests/test_promql.py` | evaluates live-tile expressions with `promtool` (skipped when `promtool` is not installed) |
 
 To run `test_sql.py` without installing Postgres, use the pinned image:
 

@@ -1,4 +1,6 @@
 import csv
+import json
+import os
 import shutil
 import socket
 import subprocess
@@ -118,3 +120,92 @@ def test_cronjob_load_without_optional_reader_password(tmp_path):
         assert exists=="1"
     finally:
         if started: subprocess.run([pg_ctl,"-D",str(datadir),"-m","immediate","-w","stop"],check=True,capture_output=True,text=True)
+
+
+def test_dashboard_sql_against_postgres(tmp_path):
+    from decimal import Decimal
+
+    psql, pg_ctl, initdb = (shutil.which(name) for name in ("psql", "pg_ctl", "initdb"))
+    if not all((psql, pg_ctl, initdb)):
+        if os.environ.get("REQUIRE_PSQL") == "1":
+            pytest.fail("REQUIRE_PSQL=1 but psql/pg_ctl/initdb not installed")
+        pytest.skip("psql/pg_ctl/initdb not installed")
+
+    root = Path(__file__).resolve().parents[1]
+    dashboard = json.loads((root / "dashboards/tw-stock-demo.json").read_text(encoding="utf-8"))
+    panels = dashboard["panels"]
+    sql_queries = {
+        "kline": next(p for p in panels if p.get("type") == "candlestick")["targets"][0]["rawSql"],
+        "volume": next(p for p in panels if p.get("title") == "Volume")["targets"][0]["rawSql"],
+        "annotation": next(a for a in dashboard["annotations"]["list"] if a["name"] == "Low")["target"]["rawSql"],
+        "picker": next(t for t in dashboard["templating"]["list"] if t["name"] == "code")["query"],
+    }
+    for name, query in sql_queries.items():
+        query = query.replace("${code:sqlstring}", "'2330'")
+        query = query.replace(
+            "$__timeFilter(trade_date)",
+            "trade_date BETWEEN '2026-11-03T00:00:00Z' AND '2026-11-30T00:00:00Z'",
+        )
+        assert "$" not in query, f"unsubstituted Grafana variable or macro in {name} query"
+        sql_queries[name] = query
+
+    datadir, sockdir, log = tmp_path / "data", tmp_path / "socket", tmp_path / "postgres.log"
+    sockdir.mkdir()
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    subprocess.run([initdb, "-D", str(datadir), "-A", "trust", "-U", "postgres"], check=True, capture_output=True, text=True)
+    started = False
+    try:
+        subprocess.run([pg_ctl, "-D", str(datadir), "-l", str(log), "-o", f"-F -p {port} -k {sockdir} -h ''", "-w", "start"], check=True, capture_output=True, text=True)
+        started = True
+        psql_args = [psql, "-v", "ON_ERROR_STOP=1", "-h", str(sockdir), "-p", str(port), "-U", "postgres", "-d", "postgres"]
+        subprocess.run([*psql_args, "-f", str(root / "sql/schema.sql")], cwd=tmp_path, check=True, capture_output=True, text=True)
+
+        dates = [f"2026-11-{day:02d}" for day in range(3, 19) if __import__("datetime").date(2026, 11, day).weekday() < 5]
+        closes = [100, 102, 101, 103, 105, 104, 106, 108, 107, 109, 111, 110]
+        values = []
+        for index, (trade_date, close) in enumerate(zip(dates, closes)):
+            open_price = close + 1 if index == 2 else close if index == 4 else close - 1
+            low = 95 if trade_date == "2026-11-06" else 100 + index
+            values.append(("2330", trade_date, open_price, close + 2, low, close, 1000 + index, 10000 + index, 20 + index, "twse"))
+        values.extend([
+            ("2330", "2026-10-20", 99, 101, 80, 100, 2000, 20000, 30, "twse"),
+            ("2317", "2026-11-06", 50, 55, 50, 52, 3000, 30000, 40, "twse"),
+        ])
+        rows_sql = ",".join("(" + ",".join("'" + str(v).replace("'", "''") + "'" for v in row) + ")" for row in values)
+        ticker_sql = "('2330','台積電','tse'),('0050','0050','tse')"
+        subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + rows_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO ticker (code,name,market) VALUES " + ticker_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
+
+        def query_rows(query):
+            result = subprocess.run([*psql_args, "-At", "-F", "|", "-c", query], cwd=tmp_path, check=True, capture_output=True, text=True)
+            return [line.split("|") for line in result.stdout.splitlines()]
+
+        kline = query_rows(sql_queries["kline"])
+        assert len(kline) == 13
+        assert all(len(row) == 9 for row in kline)
+        by_date = {row[0]: row for row in kline}
+        assert list(by_date) == sorted(by_date)
+        assert Decimal(by_date[dates[4]][5]) == sum(map(Decimal, map(str, closes[:5]))) / Decimal(5)
+        assert Decimal(by_date[dates[5]][5]) == sum(map(Decimal, map(str, closes[1:6]))) / Decimal(5)
+        assert Decimal(by_date[dates[9]][6]) == sum(map(Decimal, map(str, closes[:10]))) / Decimal(10)
+        assert Decimal(by_date[dates[10]][6]) == sum(map(Decimal, map(str, closes[1:11]))) / Decimal(10)
+
+        volume = query_rows(sql_queries["volume"])
+        assert len(volume) == 13
+        volumes = {row[0]: row[1:] for row in volume}
+        for index, trade_date in enumerate(dates):
+            up, down = volumes[trade_date]
+            if index == 2:
+                assert up == "" and Decimal(down) == Decimal(1000 + index)
+            else:
+                assert Decimal(up) == Decimal(1000 + index) and down == ""
+
+        annotation = query_rows(sql_queries["annotation"])
+        assert len(annotation) == 1
+        assert annotation[0][0] == "2026-11-06" and annotation[0][1].startswith("Low 95")
+        assert query_rows(sql_queries["picker"]) == [["0050", "0050"], ["2330 台積電", "2330"]]
+    finally:
+        if started:
+            subprocess.run([pg_ctl, "-D", str(datadir), "-m", "immediate", "-w", "stop"], check=True, capture_output=True, text=True)
