@@ -10,6 +10,8 @@ import pytest
 def test_sql_upserts_are_idempotent(tmp_path):
     psql, pg_ctl, initdb = (shutil.which(name) for name in ("psql", "pg_ctl", "initdb"))
     if not all((psql, pg_ctl, initdb)):
+        if __import__("os").environ.get("REQUIRE_PSQL") == "1":
+            pytest.fail("REQUIRE_PSQL=1 but psql/pg_ctl/initdb not installed")
         pytest.skip("psql/pg_ctl/initdb not installed")
 
     datadir=tmp_path/"data"
@@ -36,6 +38,11 @@ def test_sql_upserts_are_idempotent(tmp_path):
         root=Path(__file__).resolve().parents[1]
         sql=["-v","ON_ERROR_STOP=1","-h",str(sockdir),"-p",str(port),"-U","postgres"]
         command=[psql,*sql,"-f",str(root/"sql/schema.sql"),"-f",str(root/"sql/load.sql")]
+        role_env={**__import__("os").environ,"GRAFANA_RO_PASSWORD":"test-reader-secret"}
+        subprocess.run([psql,*sql,"-f",str(root/"sql/schema.sql")],cwd=tmp_path,check=True,capture_output=True,text=True)
+        roles=[psql,*sql,"-f",str(root/"sql/roles.sql")]
+        subprocess.run(roles,cwd=tmp_path,env=role_env,check=True,capture_output=True,text=True)
+        subprocess.run(roles,cwd=tmp_path,env=role_env,check=True,capture_output=True,text=True)
         for _ in range(2):
             subprocess.run(command,cwd=tmp_path,check=True,capture_output=True,text=True)
             result=subprocess.check_output([psql,*sql,"-At","-c","SELECT (SELECT count(*) FROM daily_bar)||','||(SELECT count(*) FROM valuation)||','||(SELECT count(*) FROM inst_flow)||','||(SELECT count(*) FROM ticker)"],cwd=tmp_path,text=True)
@@ -49,6 +56,62 @@ def test_sql_upserts_are_idempotent(tmp_path):
         subprocess.run(command,cwd=tmp_path,check=True,capture_output=True,text=True)
         names=subprocess.check_output([psql,*sql,"-At","-c","SELECT code||':'||name FROM ticker ORDER BY code"],cwd=tmp_path,text=True).strip().splitlines()
         assert names==["2317:Hon Hai","2330:TSMC"]
+        ro=[psql,"-h",str(sockdir),"-p",str(port),"-U","grafana_ro","-d","postgres"]
+        reads=subprocess.run([*ro,"-At","-c","SELECT (SELECT count(*) FROM daily_bar)||','||(SELECT count(*) FROM valuation)||','||(SELECT count(*) FROM inst_flow)||','||(SELECT count(*) FROM ticker)"],cwd=tmp_path,capture_output=True,text=True,check=True)
+        assert reads.stdout.strip()=="2,2,2,2"
+        def denied(sql_text):
+            result=subprocess.run([*ro,"-c",sql_text],cwd=tmp_path,env={**role_env,"PGOPTIONS":"-c default_transaction_read_only=off"},capture_output=True,text=True)
+            assert result.returncode != 0 and "permission denied" in result.stderr
+        denied("INSERT INTO daily_bar VALUES ('9999','2026-11-27',1,1,1,1,1,1,1,'twse')")
+        denied("CREATE TABLE public.nope (id int)")
+        denied("CREATE TEMP TABLE nope (id int)")
+        subprocess.run([psql,*sql,"-c","CREATE TABLE public.created_later(id int)"],check=True,capture_output=True,text=True)
+        subprocess.run([*ro,"-c","SELECT * FROM created_later"],check=True,capture_output=True,text=True)
+        denied("INSERT INTO created_later VALUES (1)")
+        ro_default=subprocess.check_output([*ro,"-At","-c","SHOW transaction_read_only"],text=True).strip()
+        assert ro_default=="on"
+        attrs=subprocess.check_output([psql,*sql,"-At","-c","SELECT a.rolconnlimit||'|'||r.rolconfig::text||'|'||a.rolpassword FROM pg_authid a JOIN pg_roles r USING (rolname) WHERE a.rolname='grafana_ro'"],text=True).strip()
+        assert attrs.startswith("5|") and "statement_timeout=30s" in attrs and "default_transaction_read_only=on" in attrs and "SCRAM-SHA-256$" in attrs
+        subprocess.run([psql,*sql,"-c","INSERT INTO daily_bar VALUES ('8888','2026-11-27',1,1,1,1,1,1,1,'twse')"],check=True,capture_output=True,text=True)
     finally:
         if started:
             subprocess.run([pg_ctl,"-D",str(datadir),"-m","immediate","-w","stop"],check=True,capture_output=True,text=True)
+
+
+def test_cronjob_load_without_optional_reader_password(tmp_path):
+    import os
+    import yaml
+
+    psql, pg_ctl, initdb = (shutil.which(name) for name in ("psql", "pg_ctl", "initdb"))
+    if not all((psql, pg_ctl, initdb)):
+        if os.environ.get("REQUIRE_PSQL") == "1":
+            pytest.fail("REQUIRE_PSQL=1 but psql/pg_ctl/initdb not installed")
+        pytest.skip("psql/pg_ctl/initdb not installed")
+    root=Path(__file__).resolve().parents[1]
+    cron=yaml.safe_load_all((root/"deploy/jobs.yaml").read_text())
+    cron_doc=next(d for d in cron if d["kind"]=="CronJob")
+    command=cron_doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["command"][2]
+    datadir=tmp_path/"data"; sockdir=tmp_path/"socket"; sockdir.mkdir(); log=tmp_path/"postgres.log"
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1",0)); port=probe.getsockname()[1]
+    subprocess.run([initdb,"-D",str(datadir),"-A","trust","-U","stockdemo"],check=True,capture_output=True,text=True)
+    started=False
+    try:
+        subprocess.run([pg_ctl,"-D",str(datadir),"-l",str(log),"-o",f"-F -p {port} -k {sockdir} -h ''","-w","start"],check=True,capture_output=True,text=True); started=True
+        subprocess.run([psql,"-h",str(sockdir),"-p",str(port),"-U","stockdemo","-d","postgres","-c","CREATE DATABASE stockdemo"],check=True,capture_output=True,text=True)
+        rows={"bars.csv":(["code","trade_date","open","high","low","close","volume","value","trades","source"],[["2330","2026-11-27","100","110","95","105","1000","100000","50","twse"]]),"valuation.csv":(["code","trade_date","pe","dividend_yield","pb"],[]),"flows.csv":(["code","trade_date","foreign_net","trust_net","dealer_net","total_net"],[]),"tickers.csv":(["code","name","market"],[["2330","TSMC","tse"]])}
+        for filename,(header,values) in rows.items():
+            with (tmp_path/filename).open("w",newline="",encoding="utf-8") as f:
+                writer=csv.writer(f); writer.writerow(header); writer.writerows(values)
+        rewritten=command.replace("-h stock-demo-pg","-h "+str(sockdir)+" -p "+str(port)).replace("/app/schema.sql",str(root/"sql/schema.sql")).replace("/app/roles.sql",str(root/"sql/roles.sql")).replace("/app/load.sql",str(root/"sql/load.sql")).replace("cd /work", "cd "+str(tmp_path))
+        env={k:v for k,v in os.environ.items() if k!="GRAFANA_RO_PASSWORD"}
+        subprocess.run(["sh","-c",rewritten],cwd=tmp_path,env=env,check=True,capture_output=True,text=True)
+        count=subprocess.check_output([psql,"-h",str(sockdir),"-p",str(port),"-U","stockdemo","-d","stockdemo","-At","-c","SELECT count(*) FROM daily_bar"],text=True).strip()
+        assert count=="1"
+        exists=subprocess.check_output([psql,"-h",str(sockdir),"-p",str(port),"-U","stockdemo","-d","stockdemo","-At","-c","SELECT count(*) FROM pg_roles WHERE rolname='grafana_ro'"],text=True).strip()
+        assert exists=="0"
+        subprocess.run(["sh","-c",rewritten],cwd=tmp_path,env={**env,"GRAFANA_RO_PASSWORD":"test-reader-secret"},check=True,capture_output=True,text=True)
+        exists=subprocess.check_output([psql,"-h",str(sockdir),"-p",str(port),"-U","stockdemo","-d","stockdemo","-At","-c","SELECT count(*) FROM pg_roles WHERE rolname='grafana_ro'"],text=True).strip()
+        assert exists=="1"
+    finally:
+        if started: subprocess.run([pg_ctl,"-D",str(datadir),"-m","immediate","-w","stop"],check=True,capture_output=True,text=True)

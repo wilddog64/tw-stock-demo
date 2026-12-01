@@ -30,16 +30,17 @@ Serve live metrics (port 8000). Outside Taipei trading hours it makes no calls, 
 ## Deploy on a cluster
 
 Requirements: kube-prometheus-stack (for the ServiceMonitor and Grafana), a default StorageClass, and a Secret
-`stock-demo-pg` with key `password` in namespace `stock-demo`.
+`stock-demo-pg` with key `password` and optional key `grafana_password` in namespace `stock-demo`.
 
     kubectl kustomize .            # review what will be created
     kubectl apply -k .             # namespace, Postgres, CronJob, backfill Job, live poller
 
-Then add a Grafana Postgres datasource with uid `tw-stock-pg` (host `stock-demo-pg.stock-demo:5432`, database and user
-`stockdemo`), and import `dashboards/tw-stock-demo.json`.
+The dashboard ConfigMap is created by `kubectl apply -k .`; when Grafana’s sidecar watches all namespaces, no manual import is needed. Add a Grafana Postgres datasource with uid `tw-stock-pg` (host `stock-demo-pg.stock-demo:5432`, database and user `stockdemo`). The optional `grafana_password` key creates the `grafana_ro` reader for Grafana.
 
 On the hub cluster this is M2's job: an ArgoCD app pointing at the repo root, an ExternalSecret that syncs the password
 from Vault, and the datasource and dashboard provisioned through the Grafana sidecars. Do not apply by hand there.
+
+Run the SQL integration tests with `make test-sql`.
 
 ## Day-to-day
 

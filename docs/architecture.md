@@ -24,10 +24,10 @@
 | Parsers | `stockdemo/parse.py` | library: raw JSON → normalized rows (no network) |
 | HTTP | `stockdemo/fetch.py` | `urllib` GET, 20 s timeout, one retry, demo User-Agent |
 | Exporter | `stockdemo/export.py` | `daily` (CronJob) and `backfill` (one-off Job) → CSV files |
-| Loader | `sql/schema.sql`, `sql/load.sql` | `psql` from the CSV directory; idempotent upserts |
+| Loader | `sql/schema.sql`, `sql/roles.sql`, `sql/load.sql` | `psql` from the CSV directory; idempotent upserts |
 | Live poller | `stockdemo/live.py` | Deployment; Prometheus text on port 8000 |
 | Config | `stockdemo/config.py` | `STOCKDEMO_TICKERS` |
-| Dashboard | `dashboards/tw-stock-demo.json` | Grafana 12 JSON |
+| Dashboard | `dashboards/tw-stock-demo.json` | Grafana 12 JSON, generated as sidecar-labeled ConfigMap `tw-stock-demo-dashboard` |
 
 The app has no third-party Python dependencies. It needs no custom image: the code ships as a ConfigMap
 (`configMapGenerator` in the root `kustomization.yaml`), mounted at `/app` (Python files under `/app/stockdemo/`, SQL files at `/app/*.sql`) with `PYTHONPATH=/app`, into the
@@ -72,3 +72,7 @@ Everything is in namespace `stock-demo` (render with `kubectl kustomize .`):
 Every container runs non-root with `allowPrivilegeEscalation: false`, requests and limits. No pod mounts a
 ServiceAccount token. There is no ClusterRole. The database password comes from Secret `stock-demo-pg` (key
 `password`), which this repo does not create: M2 adds an ExternalSecret that syncs it from Vault.
+
+## ArgoCD ordering
+
+Postgres Service and StatefulSet use sync wave 0; the daily CronJob, backfill Sync hook, and live poller resources use wave 1. The backfill hook is deleted before recreation on each sync so immutable pod templates follow app ConfigMap changes. Postgres readiness checks `pg_isready` before wave 0 is healthy.

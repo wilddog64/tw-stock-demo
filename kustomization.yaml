@@ -17,3 +17,11 @@ configMapGenerator:
       - live.py=stockdemo/live.py
       - schema.sql=sql/schema.sql
       - load.sql=sql/load.sql
+      - roles.sql=sql/roles.sql
+  - name: tw-stock-demo-dashboard
+    files:
+      - tw-stock-demo.json=dashboards/tw-stock-demo.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
