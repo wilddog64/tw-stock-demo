@@ -2,7 +2,7 @@
 
 ## v0.0.5 (unreleased)
 
-- Valuation panel renders (table query format); Taipei-time note; thousands separators on volume and institutional flows; each moving average starts once its window is full; unchanged price shows in a neutral colour; deeper backfill so the default 6-month view starts with full history (0.0.5b).
+- Valuation panel renders (table query format); Taipei-time note; thousands separators on volume and institutional flows; each moving average starts once its window is full; unchanged price shows in a neutral colour; deeper backfill so the default 6-month view starts with full history (0.0.5b); the backfill Job no longer retries a failed pod, so a failure does not re-fetch the whole history inside the Job (0.0.5c).
 
 ## v0.0.4 (2026-12-01)
 

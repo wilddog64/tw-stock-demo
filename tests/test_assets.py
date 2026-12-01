@@ -126,7 +126,7 @@ def test_hub_ready_assets():
         pod_spec = manifest["spec"]["jobTemplate"]["spec"]["template"]["spec"] if manifest["kind"] == "CronJob" else manifest["spec"]["template"]["spec"]
         app_volume = next(v for v in pod_spec["volumes"] if v["name"] == "app")
         assert {"key": "roles.sql", "path": "roles.sql"} in app_volume["configMap"]["items"]
-    assert job["spec"]["backoffLimit"] == 1
+    assert type(job["spec"].get("backoffLimit")) is int and job["spec"]["backoffLimit"] == 0
     assert job["spec"]["activeDeadlineSeconds"] == 1800
     assert "argocd.argoproj.io/hook" not in cron["metadata"].get("annotations",{})
     assert job["metadata"]["annotations"]["argocd.argoproj.io/hook"]=="Sync"

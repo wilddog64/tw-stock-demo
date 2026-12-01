@@ -34,7 +34,7 @@ the parsers are written against those exact formats.
 - The live poller makes one request for all stocks per cycle, at most every 5 s (default 10 s), only during trading
   hours, and backs off up to 120 s on errors.
 - Backfill waits at least 3 s between TWSE requests (TWSE blocks rapid calls).
-- A backfill run makes 44 TWSE `STOCK_DAY` requests (4 listed stocks × 11 months; about 2.5 minutes with the 3 s pacing) and 11 FinMind requests for 6488 (FinMind allows 300 unauthenticated requests per hour); it runs on every ArgoCD sync (Sync hook).
+- A backfill run makes 44 TWSE `STOCK_DAY` requests (4 listed stocks × 11 months; about 2.5 minutes with the 3 s pacing) and 11 FinMind requests for 6488 (FinMind allows 300 unauthenticated requests per hour); it runs on every ArgoCD sync (Sync hook). A failed backfill is not retried inside the Job; on the hub, at most 6 runs per automated sync of a revision (ArgoCD's retry; a manual sync starts another).
 - FinMind allows a limited number of unauthenticated requests per hour; backfill only uses it for OTC stocks and
   failed months.
 - Requests carry the User-Agent `tw-stock-demo/0.0.1 (educational demo)`.
