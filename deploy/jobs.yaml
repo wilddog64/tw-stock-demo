@@ -81,7 +81,7 @@ spec:
       initContainers:
         - name: export
           image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
-          command: [python, -m, stockdemo.export, backfill, --out, /work]
+          command: [python, -m, stockdemo.export, backfill, --out, /work, --months, "11"]
           env: [{name: PYTHONPATH, value: /app}]
           volumeMounts: [{name: work, mountPath: /work}, {name: app, mountPath: /app}]
           securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000}
