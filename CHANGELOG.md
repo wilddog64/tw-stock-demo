@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.0.7 (unreleased)
+## v0.0.8 (unreleased)
+
+- TAIEX (加權指數) K-line in index points and market turnover in 億元 above the stock panels; the stock K-line title shows the selected code; 10 stocks by default (adds 2308, 3711, 2303, 2881, 2412).
+
+## v0.0.7 (2026-12-01)
 
 - Valuation headers read Code, Date, P/E, Dividend yield, P/B; dividend yield shown in %.
 

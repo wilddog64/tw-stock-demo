@@ -6,20 +6,20 @@ import yaml
 import stockdemo.export as ex
 
 def test_daily_headers_and_degrade(tmp_path,monkeypatch,fixture_data):
-    data={"STOCK_DAY_ALL":fixture_data("twse_stock_day_all.json"),"BWIBBU_ALL":fixture_data("twse_bwibbu_all.json"),"T86":fixture_data("twse_t86_20261127.json"),"tpex_mainboard_daily_close_quotes":fixture_data("tpex_daily_close.json")}
+    data={"STOCK_DAY_ALL":fixture_data("twse_stock_day_all.json"),"BWIBBU_ALL":fixture_data("twse_bwibbu_all.json"),"T86":fixture_data("twse_t86_20261127.json"),"tpex_mainboard_daily_close_quotes":fixture_data("tpex_daily_close.json"),"MI_5MINS_HIST":fixture_data("taiex_mi_5mins_hist_202611.json"),"FMTQIK":fixture_data("twse_fmtqik_202611.json")}
     def fake(url):
         for k,v in data.items():
             if k in url:return v
         raise AssertionError(url)
     monkeypatch.setattr(ex.fetch,"get_json",fake)
-    assert ex.daily(tmp_path)==0
-    for f in ["bars.csv","valuation.csv","flows.csv","tickers.csv"]: assert (tmp_path/f).exists()
-    headers={"bars.csv":"code,trade_date,open,high,low,close,volume,value,trades,source","valuation.csv":"code,trade_date,pe,dividend_yield,pb","flows.csv":"code,trade_date,foreign_net,trust_net,dealer_net,total_net","tickers.csv":"code,name,market"}
+    assert ex.daily(tmp_path,sleeper=lambda s:None)==0
+    for f in ["bars.csv","valuation.csv","flows.csv","tickers.csv","index.csv"]: assert (tmp_path/f).exists()
+    headers={"bars.csv":"code,trade_date,open,high,low,close,volume,value,trades,source","valuation.csv":"code,trade_date,pe,dividend_yield,pb","flows.csv":"code,trade_date,foreign_net,trust_net,dealer_net,total_net","tickers.csv":"code,name,market","index.csv":"code,trade_date,open,high,low,close,volume,value,trades,source"}
     for f,h in headers.items(): assert (tmp_path/f).read_text().splitlines()[0]==h
     monkeypatch.setattr(ex.fetch,"get_json",lambda url: (_ for _ in ()).throw(OSError("offline")) if "T86" in url else fake(url))
-    assert ex.daily(tmp_path)==0 and len((tmp_path/"flows.csv").read_text().splitlines())==1
+    assert ex.daily(tmp_path,sleeper=lambda s:None)==0 and len((tmp_path/"flows.csv").read_text().splitlines())==1
     monkeypatch.setattr(ex.fetch,"get_json",lambda url: (_ for _ in ()).throw(OSError("offline")))
-    assert ex.daily(tmp_path)==2
+    assert ex.daily(tmp_path,sleeper=lambda s:None)==2
 
 def test_backfill_throttle_and_otc_fallback(tmp_path,monkeypatch):
     monkeypatch.setenv("STOCKDEMO_TICKERS","2330:tse,6488:otc")
@@ -31,7 +31,7 @@ def test_backfill_throttle_and_otc_fallback(tmp_path,monkeypatch):
         raise OSError()
     monkeypatch.setattr(ex.fetch,"get_json",fake)
     ex.backfill(tmp_path,months=2,sleeper=sleeps.append)
-    for filename,header in (("bars.csv","code,trade_date,open,high,low,close,volume,value,trades,source"),("valuation.csv","code,trade_date,pe,dividend_yield,pb"),("flows.csv","code,trade_date,foreign_net,trust_net,dealer_net,total_net"),("tickers.csv","code,name,market")):
+    for filename,header in (("bars.csv","code,trade_date,open,high,low,close,volume,value,trades,source"),("valuation.csv","code,trade_date,pe,dividend_yield,pb"),("flows.csv","code,trade_date,foreign_net,trust_net,dealer_net,total_net"),("tickers.csv","code,name,market"),("index.csv","code,trade_date,open,high,low,close,volume,value,trades,source")):
         with (tmp_path/filename).open(newline="") as f: assert ",".join(next(csv.reader(f)))==header
     assert (tmp_path/"valuation.csv").read_text().splitlines()==["code,trade_date,pe,dividend_yield,pb"]
     assert (tmp_path/"flows.csv").read_text().splitlines()==["code,trade_date,foreign_net,trust_net,dealer_net,total_net"]
@@ -39,10 +39,10 @@ def test_backfill_throttle_and_otc_fallback(tmp_path,monkeypatch):
     assert any("data_id=6488" in u for u in calls)
 
 def test_daily_ticker_names(tmp_path,monkeypatch,fixture_data):
-    data={"STOCK_DAY_ALL":fixture_data("twse_stock_day_all.json"),"BWIBBU_ALL":fixture_data("twse_bwibbu_all.json"),"T86":fixture_data("twse_t86_20261127.json"),"tpex_mainboard_daily_close_quotes":fixture_data("tpex_daily_close.json")}
+    data={"STOCK_DAY_ALL":fixture_data("twse_stock_day_all.json"),"BWIBBU_ALL":fixture_data("twse_bwibbu_all.json"),"T86":fixture_data("twse_t86_20261127.json"),"tpex_mainboard_daily_close_quotes":fixture_data("tpex_daily_close.json"),"MI_5MINS_HIST":fixture_data("taiex_mi_5mins_hist_202611.json"),"FMTQIK":fixture_data("twse_fmtqik_202611.json")}
     monkeypatch.setenv("STOCKDEMO_TICKERS","2330:tse,6488:otc")
     monkeypatch.setattr(ex.fetch,"get_json",lambda url: next(v for k,v in data.items() if k in url))
-    assert ex.daily(tmp_path)==0
+    assert ex.daily(tmp_path,sleeper=lambda s:None)==0
     with (tmp_path/"tickers.csv").open(newline="") as f: names={r["code"]:r["name"] for r in csv.DictReader(f)}
     assert names["2330"]=="台積電"
     assert names["6488"]=="環球晶"
@@ -81,4 +81,119 @@ def test_backfill_eleven_months_are_consecutive_and_paced(tmp_path,monkeypatch):
         if query.get("data_id")==["6488"]: finmind_starts.append(query["start_date"][0])
     assert twse_dates==[f"{year:04d}{month:02d}01" for year,month in expected]
     assert finmind_starts==[f"{year:04d}-{month:02d}-01" for year,month in expected]
-    assert sleeps==[3]*10
+    for report in ("MI_5MINS_HIST","FMTQIK"):
+        assert [urllib.parse.parse_qs(urllib.parse.urlparse(u).query)["date"][0] for u in calls if report in u]==[f"{year:04d}{month:02d}01" for year,month in expected]
+    assert sleeps==[3]*32
+
+def test_daily_taiex_month_merge_and_failure(tmp_path,monkeypatch,fixture_data):
+    monkeypatch.setenv("STOCKDEMO_TICKERS","2330:tse")
+    hist=fixture_data("taiex_mi_5mins_hist_202611.json")
+    fmt=fixture_data("twse_fmtqik_202611.json")
+    stock=fixture_data("twse_stock_day_all.json")
+    calls=[]; sleeps=[]
+    def fake(url):
+        calls.append(url)
+        if "STOCK_DAY_ALL" in url:return stock
+        if "BWIBBU_ALL" in url:return []
+        if "T86" in url:return {"date":"1151127","data":[]}
+        if "MI_5MINS_HIST" in url:return hist
+        if "FMTQIK" in url:return fmt
+        raise AssertionError(url)
+    monkeypatch.setattr(ex.fetch,"get_json",fake)
+    assert ex.daily(tmp_path,sleeper=sleeps.append)==0
+    assert len([u for u in calls if "MI_5MINS_HIST" in u])==1 and len([u for u in calls if "FMTQIK" in u])==1
+    assert all("date=20261101" in u and "response=json" in u for u in calls if "MI_5MINS_HIST" in u or "FMTQIK" in u)
+    with (tmp_path/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
+    assert len(rows)==3 and rows[0]["value"]=="799687507911" and sleeps==[3,3]
+    merged_fmt=dict(fmt,data=[r for r in fmt["data"] if r[0]!="115/11/03"]+[["115/11/05","1","2","3","0","0"]])
+    fmt=merged_fmt
+    sleeps.clear()
+    assert ex.daily(tmp_path,sleeper=sleeps.append)==0
+    with (tmp_path/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
+    by_date={r["trade_date"]:r for r in rows}
+    assert len(rows)==3 and set(by_date)=={"2026-11-02","2026-11-03","2026-11-04"}
+    assert by_date["2026-11-02"]["value"]=="799687507911"
+    assert by_date["2026-11-03"]["volume"]==by_date["2026-11-03"]["value"]==by_date["2026-11-03"]["trades"]==""
+    assert by_date["2026-11-04"]["value"]=="1176930442854" and sleeps==[3,3]
+    fmt=fixture_data("twse_fmtqik_202611.json")
+    for filename in ("bars.csv","tickers.csv"):
+        assert "TAIEX" not in (tmp_path/filename).read_text()
+    def failed(url):
+        if "STOCK_DAY_ALL" in url:return stock
+        if "BWIBBU_ALL" in url:return []
+        if "T86" in url:return {"date":"1151127","data":[]}
+        if "MI_5MINS_HIST" in url:return hist
+        raise OSError("offline")
+    def hist_failed(url):
+        if "STOCK_DAY_ALL" in url:return stock
+        if "BWIBBU_ALL" in url:return []
+        if "T86" in url:return {"date":"1151127","data":[]}
+        if "MI_5MINS_HIST" in url:raise OSError("offline")
+        if "FMTQIK" in url:return fmt
+        raise AssertionError(url)
+    monkeypatch.setattr(ex.fetch,"get_json",failed)
+    assert ex.daily(tmp_path,sleeper=lambda s:None)==0
+    with (tmp_path/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
+    assert len(rows)==3 and all(r["volume"]==r["value"]==r["trades"]=="" for r in rows)
+    monkeypatch.setattr(ex.fetch,"get_json",hist_failed)
+    assert ex.daily(tmp_path,sleeper=lambda s:None)==0
+    assert (tmp_path/"index.csv").read_text().splitlines()==["code,trade_date,open,high,low,close,volume,value,trades,source"]
+    assert len((tmp_path/"bars.csv").read_text().splitlines())>1
+
+
+def test_daily_taiex_previous_month_early_in_month(tmp_path,monkeypatch,fixture_data):
+    monkeypatch.setenv("STOCKDEMO_TICKERS","2330:tse")
+    hist=fixture_data("taiex_mi_5mins_hist_202611.json")
+    fmt=fixture_data("twse_fmtqik_202611.json")
+    base=fixture_data("twse_stock_day_all.json")
+
+    def run(latest,out):
+        stock=[dict(row,Date=latest) for row in base]
+        calls=[]; sleeps=[]
+        def fake(url):
+            calls.append(url)
+            if "STOCK_DAY_ALL" in url:return stock
+            if "BWIBBU_ALL" in url:return []
+            if "T86" in url:return {"date":latest,"data":[]}
+            if "MI_5MINS_HIST" in url:return hist
+            if "FMTQIK" in url:return fmt
+            raise AssertionError(url)
+        monkeypatch.setattr(ex.fetch,"get_json",fake)
+        assert ex.daily(out,sleeper=sleeps.append)==0
+        index_calls=[u for u in calls if "MI_5MINS_HIST" in u or "FMTQIK" in u]
+        return index_calls,sleeps
+
+    calls,sleeps=run("1151207",tmp_path/"day7")
+    assert [("MI_5MINS_HIST" in u,"date=20261101" in u,"date=20261201" in u) for u in calls]==[(True,True,False),(False,True,False),(True,False,True),(False,False,True)]
+    assert sleeps==[3,3,3,3]
+    with (tmp_path/"day7"/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
+    assert len(rows)==3
+
+    calls,sleeps=run("1151208",tmp_path/"day8")
+    assert len(calls)==2 and all("date=20261201" in u for u in calls)
+    assert ("MI_5MINS_HIST" in calls[0]) and ("FMTQIK" in calls[1]) and sleeps==[3,3]
+
+
+def test_backfill_exit_code_ignores_taiex(tmp_path,monkeypatch,fixture_data):
+    monkeypatch.setenv("STOCKDEMO_TICKERS","2330:tse")
+    stock=fixture_data("twse_stock_day_2330_202611.json")
+    hist=fixture_data("taiex_mi_5mins_hist_202611.json")
+    fmt=fixture_data("twse_fmtqik_202611.json")
+    def stock_only(url):
+        if "STOCK_DAY?" in url:return stock
+        if "MI_5MINS_HIST" in url or "FMTQIK" in url:raise OSError("offline")
+        raise AssertionError(url)
+    monkeypatch.setattr(ex.fetch,"get_json",stock_only)
+    assert ex.backfill(tmp_path/"stock-ok",months=1,sleeper=lambda s:None)==0
+    assert (tmp_path/"stock-ok"/"index.csv").read_text().splitlines()==["code,trade_date,open,high,low,close,volume,value,trades,source"]
+
+    def index_only(url):
+        if "STOCK_DAY?" in url:return {"data":[]}
+        if "data_id=2330" in url:return {"data":[]}
+        if "MI_5MINS_HIST" in url:return hist
+        if "FMTQIK" in url:return fmt
+        raise AssertionError(url)
+    monkeypatch.setattr(ex.fetch,"get_json",index_only)
+    assert ex.backfill(tmp_path/"stock-empty",months=1,sleeper=lambda s:None)==2
+    with (tmp_path/"stock-empty"/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
+    assert len(rows)==3

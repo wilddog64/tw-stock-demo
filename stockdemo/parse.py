@@ -53,6 +53,28 @@ def parse_stock_day(data, code, allowed=None):
     return rows
 
 
+def parse_taiex_hist(data):
+    if not isinstance(data, dict) or data.get("stat") != "OK": return []
+    rows=[]
+    for r in data.get("data", []):
+        if len(r) >= 5:
+            prices=[number(x) for x in r[1:5]]
+            if all(x is not None for x in prices):
+                rows.append(dict(code="TAIEX", trade_date=roc_date(r[0]), open=prices[0], high=prices[1], low=prices[2], close=prices[3], source="twse"))
+    return rows
+
+
+def parse_fmtqik(data):
+    if not isinstance(data, dict) or data.get("stat") != "OK": return {}
+    out={}
+    for r in data.get("data", []):
+        if len(r) >= 4:
+            vol, val, trades = (number(x) for x in r[1:4])
+            if None not in (vol, val, trades):
+                out[roc_date(r[0])]=dict(volume=int(vol), value=int(val), trades=int(trades))
+    return out
+
+
 def parse_bwibbu(data, allowed=None):
     allowed=set(allowed or [x[0] for x in tickers()]); out=[]
     for r in data:

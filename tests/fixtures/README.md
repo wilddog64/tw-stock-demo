@@ -1,11 +1,14 @@
 # Fixtures
 
-Real responses captured read-only from m4 on 2026-11-30 ~09:20 PST (Taiwan market closed; TWSE latest day 2026-11-27,
+Real responses captured read-only from m4 on 2026-11-30 ~09:20 PST (TAIEX and FMTQIK responses captured 2026-12-02 ~02:20 UTC) (Taiwan market closed; TWSE latest day 2026-11-27,
 TPEx 2026-11-30), trimmed to the demo tickers. Field names, string formats (ROC dates such as `1151127` and `115/11/02`,
 thousands separators, padded names) are exactly as served.
 
 | File | Endpoint |
 |---|---|
+| `taiex_mi_5mins_hist_202611.json` | `https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=20261101&response=json` (captured 2026-12-02 ~02:20 UTC on m4; first 3 rows kept) |
+| `taiex_mi_5mins_hist_future.json` | Same endpoint, future-date response |
+| `twse_fmtqik_202611.json` | `https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261101&response=json` (captured 2026-12-02 ~02:20 UTC on m4; first 3 rows kept) |
 | `twse_stock_day_all.json` | `https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL` (filtered to 0050, 2317, 2330, 2454) |
 | `twse_bwibbu_all.json` | `https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL` (filtered; ETFs such as 0050 are absent upstream) |
 | `twse_stock_day_2330_202611.json` | `https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date=20261101&stockNo=2330` |

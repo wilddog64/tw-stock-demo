@@ -6,6 +6,7 @@ Database `stockdemo`, user `stockdemo`, Service `stock-demo-pg:5432`.
 
 | Table | Primary key | Columns |
 |---|---|---|
+| `index_bar` | `(code, trade_date)` | TAIEX `open`, `high`, `low`, `close` (index points); nullable `volume`, `value`, `trades` (FMTQIK turnover); `source` |
 | `daily_bar` | `(code, trade_date)` | `open`, `high`, `low`, `close` (numeric), `volume`, `value`, `trades` (bigint), `source` (`twse`, `tpex`, `finmind`) |
 | `valuation` | `(code, trade_date)` | `pe`, `dividend_yield`, `pb` (numeric, nullable) |
 | `inst_flow` | `(code, trade_date)` | `foreign_net`, `trust_net`, `dealer_net`, `total_net` (bigint, shares) |
@@ -21,6 +22,7 @@ no name source) keeps the existing real name.
 
 | File | Header |
 |---|---|
+| `index.csv` | `code,trade_date,open,high,low,close,volume,value,trades,source` |
 | `bars.csv` | `code,trade_date,open,high,low,close,volume,value,trades,source` |
 | `valuation.csv` | `code,trade_date,pe,dividend_yield,pb` |
 | `flows.csv` | `code,trade_date,foreign_net,trust_net,dealer_net,total_net` |
@@ -51,7 +53,9 @@ bare code before then. Postgres panels quote the selected value with `${code:sql
 
 | Panel | Type | Source |
 |---|---|---|
-| K-line | candlestick | `daily_bar`; Taiwan colors (red up, green down) and MA5, MA10, MA20, MA60 lines from window averages over `close`; each MA line starts once its window is full (MA60 from the 60th stored bar) |
+| TAIEX 加權指數 | candlestick | `index_bar`; index points, MA5/10/20/60, independent of picker |
+| TAIEX turnover (億元) | bars | `index_bar`; market turnover in 100 million NT$, can lag the index bar by one daily run |
+| K-line | candlestick | `daily_bar`; title shows the selected code; Taiwan colors (red up, green down) and MA5, MA10, MA20, MA60 lines from window averages over `close`; each MA line starts once its window is full (MA60 from the 60th stored bar) |
 | Volume | bars below K-line | `daily_bar`; red on up days, green on down days, with flat days counted as up; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
 | Low | annotation | Vertical line on the K-line at the lowest low in the visible range; hover text `Low <price>` |
 | Institutional net flows | time series (bars) | `inst_flow`: foreign, trust, dealer; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
