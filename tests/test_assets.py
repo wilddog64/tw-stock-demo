@@ -308,6 +308,29 @@ def test_dashboard_v008_taiex():
     assert panels[1]["targets"][0]["rawSql"]==KLINE_V005_SQL
 
 
+def test_dashboard_v009b_ma_lines_no_points():
+    d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    panels = {panel["id"]: panel for panel in d["panels"]}
+    expected = [
+        {
+            "matcher": {"id": "byName", "options": name},
+            "properties": [
+                {"id": "color", "value": {"mode": "fixed", "fixedColor": color}},
+                {"id": "custom.lineWidth", "value": 1},
+                {"id": "custom.showPoints", "value": "never"},
+            ],
+        }
+        for name, color in (
+            ("ma5", "#f2cc0c"),
+            ("ma10", "#8ab8ff"),
+            ("ma20", "#ca95e5"),
+            ("ma60", "#ff9830"),
+        )
+    ]
+    assert panels[1]["fieldConfig"]["overrides"] == expected
+    assert panels[8]["fieldConfig"]["overrides"] == expected
+
+
 def test_dashboard_v009_trend():
     d=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
     panels={p["id"]:p for p in d["panels"]}
