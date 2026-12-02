@@ -2,7 +2,6 @@ import csv
 import datetime
 from pathlib import Path
 import urllib.parse
-import pytest
 import yaml
 import stockdemo.export as ex
 

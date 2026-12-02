@@ -3,6 +3,7 @@
 ## v0.0.6 (unreleased)
 
 - Daily Job makes one attempt; Valuation shows `code name` and plain dates; Last price and the K-line axis in NT$; flows panel says when its data starts; upgrade note: deleting the old dashboard ConfigMap is required.
+- `make lint` requires pyflakes; `make test-all` runs every gate with promtool and Postgres required; MA20/MA60 tested on full windows.
 
 ## v0.0.5 (2026-12-01)
 

@@ -1,4 +1,5 @@
 import csv
+import datetime
 import json
 import os
 import shutil
@@ -216,6 +217,47 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert query_rows(sql_queries["picker"]) == [["0050", "0050"], ["2330 台積電", "2330"]]
         assert query_rows(sql_queries["valuation"]) == [["0050", "2026-11-28", "", "3.5", ""], ["2317", "2026-11-28", "13.8", "3.15", "1.62"], ["2330 台積電", "2026-11-28", "23.2", "0.96", "8.45"]]
         assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries["valuation"] + ") q") == [["text"], ["text"], ["text"]]
+
+        long_dates = []
+        current_date = datetime.date(2026, 6, 1)
+        while len(long_dates) < 65:
+            if current_date.weekday() < 5:
+                long_dates.append(current_date.isoformat())
+            current_date += datetime.timedelta(days=1)
+        long_closes = [100 + (i * 7) % 13 + i // 4 for i in range(65)]
+        long_values = [
+            ("2454", trade_date, close, close + 2, close - 1, close, 1000, 10000, 20, "twse")
+            for trade_date, close in zip(long_dates, long_closes)
+        ]
+        long_rows_sql = ",".join(
+            "(" + ",".join("'" + str(value).replace("'", "''") + "'" for value in row) + ")"
+            for row in long_values
+        )
+        subprocess.run(
+            [*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + long_rows_sql],
+            cwd=tmp_path, check=True, capture_output=True, text=True,
+        )
+        long_kline_sql = next(p for p in panels if p.get("type") == "candlestick")["targets"][0]["rawSql"].replace(
+            "${code:sqlstring}", "'2454'",
+        )
+        assert "$" not in long_kline_sql
+        long_kline = query_rows(long_kline_sql)
+        assert len(long_kline) == 65
+
+        def average(window):
+            return sum(map(Decimal, window)) / Decimal(len(window))
+
+        def assert_average(cell, expected):
+            assert abs(Decimal(cell) - expected) < Decimal("0.000001")
+
+        assert all(row[7] == "" for row in long_kline[:19])
+        assert_average(long_kline[19][7], average(long_closes[0:20]))
+        assert_average(long_kline[20][7], average(long_closes[1:21]))
+        assert all(row[8] == "" for row in long_kline[:59])
+        assert_average(long_kline[59][8], average(long_closes[0:60]))
+        assert_average(long_kline[60][8], average(long_closes[1:61]))
+        assert_average(long_kline[19][6], average(long_closes[10:20]))
+        assert_average(long_kline[19][5], average(long_closes[15:20]))
     finally:
         if started:
             subprocess.run([pg_ctl, "-D", str(datadir), "-m", "immediate", "-w", "stop"], check=True, capture_output=True, text=True)
