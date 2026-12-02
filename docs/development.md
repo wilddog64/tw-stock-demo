@@ -4,7 +4,7 @@
 
     make test     # python3 -m pytest -q tests
     make lint     # pyflakes (required; fails if not installed)
-    make test-all # tests with REQUIRE_PROMTOOL=1, lint, then make test-sql (docker)
+    make test-all # lint, tests with REQUIRE_PROMTOOL=1, then make test-sql (docker)
 
 The tests never use the network: `tests/conftest.py` replaces `urllib.request.urlopen` with a function that fails, and
 every test that needs data loads a captured response from `tests/fixtures/`.

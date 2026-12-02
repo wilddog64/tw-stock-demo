@@ -49,7 +49,7 @@ pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine`
 
 | Failure | Result |
 |---|---|
-| `STOCK_DAY_ALL` fails | `export daily` exits 2; the Job fails after one attempt (`backoffLimit: 0`) and nothing is loaded; the next weekday's run catches up |
+| `STOCK_DAY_ALL` fails | `export daily` exits 2; the Job fails after one attempt (`backoffLimit: 0`) and nothing is loaded; the daily run fetches only the newest trading day, so the missed day stays empty unless the Job is re-run by hand before the next trading day or the backfill runs again |
 | The backfill Job fails (load error, or no rows fetched) | The Job makes one attempt (`backoffLimit: 0`), so the fetch is not repeated inside the Job; the Sync hook fails the sync. On the hub, ArgoCD's automated sync retries up to 5 times per revision (k3d-manager ApplicationSet); with `kubectl apply -k` there is no retry |
 | `BWIBBU_ALL`, `T86` or TPEx fails | that CSV is header-only, the rest load, exit 0 (message on stderr) |
 | A TWSE backfill month fails | that month comes from FinMind instead |

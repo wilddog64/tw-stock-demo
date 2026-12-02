@@ -61,7 +61,7 @@ Run the SQL integration tests with `make test-sql`.
 
 | Symptom | Likely cause |
 |---|---|
-| Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The next run catches up; re-run by hand if needed. The Job makes one attempt (`backoffLimit: 0`); it is not retried until the next scheduled run. |
+| Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The Job makes one attempt (`backoffLimit: 0`); it is not retried until the next scheduled run, and that run fetches only its own day. On a holiday nothing is missing; otherwise re-run the Job by hand before the next trading day, or re-run the backfill later, to fill the missed day. |
 | Backfill Job failed (sync failed) | The Job makes one attempt (`backoffLimit: 0`). Check the `export` and `load` container logs. On the hub, ArgoCD retries the sync up to 5 times, then stops for that revision. Fix the cause, then sync again; the daily run fills only the newest day, so history still needs a successful backfill. |
 | Valuation or flows panel empty for a day | that source failed (stderr in the `export` log) or the stock is an ETF (no valuation upstream). |
 | Valuation shows a red warning (`db has no time column`) | a Postgres target without `format: table`; fixed in v0.0.5 — every Postgres target declares it and `tests/test_assets.py` checks. |
