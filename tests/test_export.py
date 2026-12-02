@@ -141,6 +141,43 @@ def test_daily_taiex_month_merge_and_failure(tmp_path,monkeypatch,fixture_data):
     assert len((tmp_path/"bars.csv").read_text().splitlines())>1
 
 
+def test_daily_taiex_unreadable_month_is_logged(tmp_path,monkeypatch,fixture_data,capsys):
+    monkeypatch.setenv("STOCKDEMO_TICKERS","2330:tse")
+    hist=fixture_data("taiex_mi_5mins_hist_202611.json")
+    fmt=fixture_data("twse_fmtqik_202611.json")
+    stock=fixture_data("twse_stock_day_all.json")
+
+    def run(out,hist_payload,fmt_payload):
+        def fake(url):
+            if "STOCK_DAY_ALL" in url:return stock
+            if "BWIBBU_ALL" in url:return []
+            if "T86" in url:return {"date":"1151127","data":[]}
+            if "MI_5MINS_HIST" in url:return hist_payload
+            if "FMTQIK" in url:return fmt_payload
+            raise AssertionError(url)
+        monkeypatch.setattr(ex.fetch,"get_json",fake)
+        assert ex.daily(out,sleeper=lambda s:None)==0
+        return capsys.readouterr()
+
+    clean_result=run(tmp_path/"clean",hist,fmt)
+    with (tmp_path/"clean"/"index.csv").open(newline="") as f: clean_rows=list(csv.DictReader(f))
+    unreadable_hist=dict(hist,data=[*hist["data"],["合計"]+hist["data"][0][1:]])
+    result=run(tmp_path/"one-bad-hist",unreadable_hist,fmt)
+    with (tmp_path/"one-bad-hist"/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
+    assert rows==clean_rows and result.err=="" and clean_result.err==""
+
+    all_bad_hist=dict(hist,data=[["合計"]+hist["data"][0][1:],None])
+    result=run(tmp_path/"all-bad-hist",all_bad_hist,fmt)
+    assert (tmp_path/"all-bad-hist"/"index.csv").read_text().splitlines()==["code,trade_date,open,high,low,close,volume,value,trades,source"]
+    assert any(line.startswith("TAIEX 2026-11:") and "TAIEX: all 2 rows unreadable" in line for line in result.err.splitlines())
+
+    all_bad_fmt=dict(fmt,data=[["合計"]+fmt["data"][0][1:],None])
+    result=run(tmp_path/"all-bad-fmt",hist,all_bad_fmt)
+    with (tmp_path/"all-bad-fmt"/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
+    assert len(rows)==3 and all(r["volume"]==r["value"]==r["trades"]=="" for r in rows)
+    assert any(line.startswith("FMTQIK 2026-11:") and "FMTQIK: all 2 rows unreadable" in line for line in result.err.splitlines())
+
+
 def test_daily_taiex_previous_month_early_in_month(tmp_path,monkeypatch,fixture_data):
     monkeypatch.setenv("STOCKDEMO_TICKERS","2330:tse")
     hist=fixture_data("taiex_mi_5mins_hist_202611.json")
