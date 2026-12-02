@@ -124,10 +124,21 @@ def test_daily_taiex_month_merge_and_failure(tmp_path,monkeypatch,fixture_data):
         if "T86" in url:return {"date":"1151127","data":[]}
         if "MI_5MINS_HIST" in url:return hist
         raise OSError("offline")
+    def hist_failed(url):
+        if "STOCK_DAY_ALL" in url:return stock
+        if "BWIBBU_ALL" in url:return []
+        if "T86" in url:return {"date":"1151127","data":[]}
+        if "MI_5MINS_HIST" in url:raise OSError("offline")
+        if "FMTQIK" in url:return fmt
+        raise AssertionError(url)
     monkeypatch.setattr(ex.fetch,"get_json",failed)
     assert ex.daily(tmp_path,sleeper=lambda s:None)==0
     with (tmp_path/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
     assert len(rows)==3 and all(r["volume"]==r["value"]==r["trades"]=="" for r in rows)
+    monkeypatch.setattr(ex.fetch,"get_json",hist_failed)
+    assert ex.daily(tmp_path,sleeper=lambda s:None)==0
+    assert (tmp_path/"index.csv").read_text().splitlines()==["code,trade_date,open,high,low,close,volume,value,trades,source"]
+    assert len((tmp_path/"bars.csv").read_text().splitlines())>1
 
 
 def test_daily_taiex_previous_month_early_in_month(tmp_path,monkeypatch,fixture_data):

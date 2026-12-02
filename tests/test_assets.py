@@ -291,6 +291,7 @@ def test_dashboard_v008_taiex():
     assert "${code" not in panels[8]["targets"][0]["rawSql"]+panels[9]["targets"][0]["rawSql"]
     assert panels[8]["fieldConfig"]["defaults"]=={"unit":"locale","decimals":2}
     assert panels[9]["fieldConfig"]["defaults"]=={"custom":{"drawStyle":"bars","fillOpacity":80},"unit":"locale","decimals":0}
+    assert _overrides_by_name(panels[9]) == {"up_value": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}], "down_value": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]}
     assert panels[8]["options"]==panels[1]["options"] and panels[8]["fieldConfig"]["overrides"]==panels[1]["fieldConfig"]["overrides"]
     assert "NT$" not in json.dumps(panels[8]["fieldConfig"])+json.dumps(panels[9]["fieldConfig"])
     assert panels[8]["description"]=="Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$; the code picker does not change it."

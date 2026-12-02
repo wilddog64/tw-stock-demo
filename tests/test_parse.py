@@ -86,8 +86,6 @@ def test_nonfinite_and_missing_mis_timestamp():
 
 
 def test_taiex_hist_and_fmtqik(fixture_data):
-    from datetime import date
-    from decimal import Decimal
     hist=fixture_data("taiex_mi_5mins_hist_202611.json")
     rows=parse.parse_taiex_hist(hist)
     assert len(rows)==3 and rows[0]==dict(code="TAIEX",trade_date=date(2026,11,2),open=Decimal("45034.53"),high=Decimal("45156.17"),low=Decimal("44399.10"),close=Decimal("44920.14"),source="twse")

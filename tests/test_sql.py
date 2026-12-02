@@ -57,8 +57,8 @@ def test_sql_upserts_are_idempotent(tmp_path):
         with (tmp_path/"index.csv").open("w",newline="",encoding="utf-8") as f:
             w=csv.writer(f); w.writerow(["code","trade_date","open","high","low","close","volume","value","trades","source"]); w.writerow(["TAIEX","2026-11-27","40050","40200","40000","40150","","","","twse"])
         subprocess.run(command,cwd=tmp_path,check=True,capture_output=True,text=True)
-        index_result=subprocess.check_output([psql,*sql,"-At","-F",",","-c","SELECT (SELECT count(*) FROM index_bar),close,value FROM index_bar WHERE trade_date='2026-11-27'"],cwd=tmp_path,text=True).strip()
-        assert index_result=="2,40150,2000000000"
+        index_result=subprocess.check_output([psql,*sql,"-At","-F",",","-c","SELECT (SELECT count(*) FROM index_bar),close,volume,value,trades FROM index_bar WHERE trade_date='2026-11-27'"],cwd=tmp_path,text=True).strip()
+        assert index_result=="2,40150,200,2000000000,20"
         # A backfill contains names equal to codes and must preserve daily names.
         with (tmp_path/"tickers.csv").open("w",newline="",encoding="utf-8") as f:
             w=csv.writer(f); w.writerow(["code","name","market"]); w.writerows([["2330","2330","tse"],["2317","2317","tse"]])
@@ -143,6 +143,8 @@ def test_dashboard_sql_against_postgres(tmp_path):
     panels = dashboard["panels"]
     sql_queries = {
         "kline": next(p for p in panels if p.get("id") == 1)["targets"][0]["rawSql"],
+        "taiex": next(p for p in panels if p.get("id") == 8)["targets"][0]["rawSql"],
+        "taiex_turnover": next(p for p in panels if p.get("id") == 9)["targets"][0]["rawSql"],
         "volume": next(p for p in panels if p.get("title") == "Volume")["targets"][0]["rawSql"],
         "annotation": next(a for a in dashboard["annotations"]["list"] if a["name"] == "Low")["target"]["rawSql"],
         "picker": next(t for t in dashboard["templating"]["list"] if t["name"] == "code")["query"],
@@ -186,6 +188,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + rows_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO ticker (code,name,market) VALUES " + ticker_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO valuation (code,trade_date,pe,dividend_yield,pb) VALUES ('2330','2026-11-27',22.0,1.0,8.0),('2330','2026-11-28',23.2,0.96,8.45),('2317','2026-11-28',13.8,3.15,1.62),('0050','2026-11-28',NULL,3.5,NULL)"], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','2026-11-03',100,112,99,110,1,800000000000,1,'twse'),('TAIEX','2026-11-04',110,111,99,100,1,500000000000,1,'twse'),('TAIEX','2026-11-05',100,101,99,100,1,300000000000,1,'twse'),('TAIEX','2026-11-06',100,106,99,105,NULL,NULL,NULL,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
 
         def query_rows(query):
             result = subprocess.run([*psql_args, "-At", "-F", "|", "-c", query], cwd=tmp_path, check=True, capture_output=True, text=True)
@@ -223,6 +226,18 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert query_rows(sql_queries["picker"]) == [["0050", "0050"], ["2330 台積電", "2330"]]
         assert query_rows(sql_queries["valuation"]) == [["0050", "2026-11-28", "", "3.5", ""], ["2317", "2026-11-28", "13.8", "3.15", "1.62"], ["2330 台積電", "2026-11-28", "23.2", "0.96", "8.45"]]
         assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries["valuation"] + ") q") == [["text"], ["text"], ["text"]]
+
+        taiex = query_rows(sql_queries["taiex"])
+        assert len(taiex) == 4 and all(len(row) == len(kline[0]) == 9 for row in taiex)
+        assert [row[0] for row in taiex] == sorted(row[0] for row in taiex)
+        assert all(Decimal(row[4]) == Decimal(close) for row, close in zip(taiex, ("110", "100", "100", "105")))
+        turnover = query_rows(sql_queries["taiex_turnover"])
+        assert len(turnover) == 4
+        assert [row[0] for row in turnover] == sorted(row[0] for row in turnover)
+        assert turnover[0][1] != "" and Decimal(turnover[0][1]) == Decimal("8000") and turnover[0][2] == ""
+        assert turnover[1][1] == "" and Decimal(turnover[1][2]) == Decimal("5000")
+        assert Decimal(turnover[2][1]) == Decimal("3000") and turnover[2][2] == ""
+        assert turnover[3][1:] == ["", ""]
 
         long_dates = []
         current_date = datetime.date(2026, 6, 1)
