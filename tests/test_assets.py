@@ -177,7 +177,7 @@ def test_dashboard_v004a_features():
     panels = {p["id"]: p for p in d["panels"]}
     assert len(panels) == len(d["panels"])
     candle = panels[1]
-    assert candle["title"] == "K-line"
+    assert candle["title"] == "K-line ${code:text}"
     assert candle["options"]["colors"]["up"] == "red"
     assert candle["options"]["colors"]["down"] == "green"
     assert candle["options"]["includeAllFields"] is True
@@ -239,7 +239,7 @@ def test_dashboard_v004a_features():
     assert panels[6]["fieldConfig"]["defaults"]["mappings"][0]["options"] == {"0": {"text": "Closed", "color": "gray"}, "1": {"text": "Open", "color": "red"}}
     assert "AS __text" in d["templating"]["list"][0]["query"] and "AS __value" in d["templating"]["list"][0]["query"]
 
-    expected_grid = {1:{"x":0,"y":0,"w":16,"h":9},7:{"x":0,"y":9,"w":16,"h":4},2:{"x":16,"y":0,"w":8,"h":13},3:{"x":0,"y":13,"w":8,"h":8},4:{"x":8,"y":13,"w":6,"h":5},5:{"x":14,"y":13,"w":6,"h":5},6:{"x":20,"y":13,"w":4,"h":5}}
+    expected_grid = {1:{"x":0,"y":12,"w":16,"h":9},7:{"x":0,"y":21,"w":16,"h":4},2:{"x":16,"y":12,"w":8,"h":13},3:{"x":0,"y":25,"w":8,"h":8},4:{"x":8,"y":25,"w":6,"h":5},5:{"x":14,"y":25,"w":6,"h":5},6:{"x":20,"y":25,"w":4,"h":5},8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":4}}
     for panel_id, grid in expected_grid.items():
         assert panels[panel_id]["gridPos"] == grid
     assert _disjoint(d["panels"])
@@ -252,7 +252,7 @@ def test_dashboard_v005_polish():
     d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
     panels = {panel["id"]: panel for panel in d["panels"]}
     postgres_panels = [panel for panel in d["panels"] if panel.get("datasource", {}).get("uid") == "tw-stock-pg"]
-    assert {panel["id"] for panel in postgres_panels} == {1, 7, 2, 3}
+    assert {panel["id"] for panel in postgres_panels} == {1, 7, 2, 3, 8, 9}
     for panel in postgres_panels:
         for target in panel["targets"]:
             assert target.get("rawQuery") is True and target.get("format") == "table"
@@ -271,7 +271,7 @@ def test_dashboard_v005_polish():
         assert panels[panel_id]["description"] == PANEL_TAIPEI_DESCRIPTION
     assert panels[2]["description"] == PANEL_FLOWS_DESCRIPTION
     assert d["description"] == DASHBOARD_TAIPEI_DESCRIPTION
-    assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3)} == {1: "K-line", 7: "Volume", 2: "Institutional net flows", 3: "Valuation"}
+    assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3, 8, 9)} == {1: "K-line ${code:text}", 7: "Volume", 2: "Institutional net flows", 3: "Valuation", 8: "TAIEX 加權指數", 9: "TAIEX turnover (億元)"}
     assert d["title"] == "Taiwan Stock Demo — delayed data for demonstration"
 
 
@@ -280,3 +280,22 @@ def test_dashboard_v005_ma_and_unchanged():
     panels = {panel["id"]: panel for panel in d["panels"]}
     assert panels[1]["targets"][0]["rawSql"] == KLINE_V005_SQL
     assert panels[5]["fieldConfig"]["defaults"]["mappings"] == UNCHANGED_MAPPING
+
+def test_dashboard_v008_taiex():
+    d=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    panels={p["id"]:p for p in d["panels"]}
+    taiex_sql=KLINE_V005_SQL.replace("FROM daily_bar WHERE code = ${code:sqlstring}", "FROM index_bar WHERE code = 'TAIEX'")
+    turnover_sql="SELECT trade_date AS time, CASE WHEN close >= open THEN value / 100000000.0 END AS up_value, CASE WHEN close < open THEN value / 100000000.0 END AS down_value FROM index_bar WHERE code = 'TAIEX' ORDER BY trade_date"
+    assert panels[8]["type"]=="candlestick" and panels[8]["targets"][0]["rawSql"]==taiex_sql
+    assert panels[9]["targets"][0]["rawSql"]==turnover_sql and panels[9]["type"]=="timeseries"
+    assert "${code" not in panels[8]["targets"][0]["rawSql"]+panels[9]["targets"][0]["rawSql"]
+    assert panels[8]["fieldConfig"]["defaults"]=={"unit":"locale","decimals":2}
+    assert panels[9]["fieldConfig"]["defaults"]=={"custom":{"drawStyle":"bars","fillOpacity":80},"unit":"locale","decimals":0}
+    assert panels[8]["options"]==panels[1]["options"] and panels[8]["fieldConfig"]["overrides"]==panels[1]["fieldConfig"]["overrides"]
+    assert "NT$" not in json.dumps(panels[8]["fieldConfig"])+json.dumps(panels[9]["fieldConfig"])
+    assert panels[8]["description"]=="Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$; the code picker does not change it."
+    assert panels[9]["description"]=="Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Market turnover in 億元 (100 million NT$); red on up days, green on down days."
+    assert [p["id"] for p in d["panels"]][-2:]==[8,9]
+    low=next(a for a in d["annotations"]["list"] if a["name"]=="Low")
+    assert low["filter"]=={"exclude":False,"ids":[1]}
+    assert panels[1]["targets"][0]["rawSql"]==KLINE_V005_SQL

@@ -1,6 +1,6 @@
 # Data sources
 
-All sources are public and need no account. Responses were captured on 2026-11-30 (see `tests/fixtures/README.md`);
+All sources are public and need no account. Responses were captured on 2026-11-30 and 2026-12-02 (see `tests/fixtures/README.md`);
 the parsers are written against those exact formats.
 
 | Source | Endpoint | Used for | Official? |
@@ -8,6 +8,8 @@ the parsers are written against those exact formats.
 | TWSE OpenAPI `STOCK_DAY_ALL` | `https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL` | daily OHLCV for every listed stock, latest trade date, company names | yes (open data) |
 | TWSE OpenAPI `BWIBBU_ALL` | `https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL` | P/E, dividend yield, P/B | yes |
 | TWSE `T86` | `https://www.twse.com.tw/rwd/zh/fund/T86?date=YYYYMMDD&selectType=ALLBUT0999&response=json` | institutional net buy/sell (shares) | yes (website JSON) |
+| TWSE `MI_5MINS_HIST` | `https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=YYYYMM01&response=json` | monthly TAIEX OHLC index points | yes (website JSON) |
+| TWSE `FMTQIK` | `https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=YYYYMM01&response=json` | monthly market turnover in NT$ | yes (website JSON) |
 | TWSE `STOCK_DAY` | `https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date=YYYYMM01&stockNo=CODE` | one stock, one month of daily bars (backfill) | yes (website JSON) |
 | TPEx OpenAPI | `https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes` | daily close for OTC stocks, company names | yes (open data) |
 | TWSE MIS | `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw\|otc_6488.tw&json=1&delay=0` | delayed live quotes | **unofficial** |
@@ -34,7 +36,7 @@ the parsers are written against those exact formats.
 - The live poller makes one request for all stocks per cycle, at most every 5 s (default 10 s), only during trading
   hours, and backs off up to 120 s on errors.
 - Backfill waits at least 3 s between TWSE requests (TWSE blocks rapid calls).
-- A backfill run makes 44 TWSE `STOCK_DAY` requests (4 listed stocks × 11 months; about 2.5 minutes with the 3 s pacing) and 11 FinMind requests for 6488 (FinMind allows 300 unauthenticated requests per hour); it runs on every ArgoCD sync (Sync hook). A failed backfill is not retried inside the Job; on the hub, at most 6 runs per automated sync of a revision (ArgoCD's retry; a manual sync starts another).
+- A backfill run makes 121 TWSE requests (99 `STOCK_DAY` for 9 listed stocks + 11 `MI_5MINS_HIST` + 11 `FMTQIK`; about 6 minutes with the 3 s pacing) and 11 FinMind requests for 6488 (FinMind allows 300 unauthenticated requests per hour); it runs on every ArgoCD sync (Sync hook). A failed backfill is not retried inside the Job; on the hub, at most 6 runs per automated sync of a revision (ArgoCD's retry; a manual sync starts another).
 - FinMind allows a limited number of unauthenticated requests per hour; backfill only uses it for OTC stocks and
   failed months.
 - Requests carry the User-Agent `tw-stock-demo/0.0.1 (educational demo)`.

@@ -34,6 +34,7 @@ def test_sql_upserts_are_idempotent(tmp_path):
             "valuation.csv": (["code","trade_date","pe","dividend_yield","pb"], [["2330","2026-11-27","","2.5","1.2"],["2317","2026-11-27","15.2","3.1","1.8"]]),
             "flows.csv": (["code","trade_date","foreign_net","trust_net","dealer_net","total_net"], [["2330","2026-11-27","100","20","-5","115"],["2317","2026-11-27","200","30","-10","220"]]),
             "tickers.csv": (["code","name","market"], [["2330","TSMC","tse"],["2317","Hon Hai","tse"]]),
+            "index.csv": (["code","trade_date","open","high","low","close","volume","value","trades","source"], [["TAIEX","2026-11-26","40000","40100","39900","40050","100","1000000000","10","twse"],["TAIEX","2026-11-27","40050","40200","40000","40100","200","2000000000","20","twse"]]),
         }
         for filename,(header,values) in rows.items():
             with (tmp_path/filename).open("w",newline="",encoding="utf-8") as f:
@@ -48,11 +49,16 @@ def test_sql_upserts_are_idempotent(tmp_path):
         subprocess.run(roles,cwd=tmp_path,env=role_env,check=True,capture_output=True,text=True)
         for _ in range(2):
             subprocess.run(command,cwd=tmp_path,check=True,capture_output=True,text=True)
-            result=subprocess.check_output([psql,*sql,"-At","-c","SELECT (SELECT count(*) FROM daily_bar)||','||(SELECT count(*) FROM valuation)||','||(SELECT count(*) FROM inst_flow)||','||(SELECT count(*) FROM ticker)"],cwd=tmp_path,text=True)
+            result=subprocess.check_output([psql,*sql,"-At","-c","SELECT (SELECT count(*) FROM daily_bar)||','||(SELECT count(*) FROM valuation)||','||(SELECT count(*) FROM inst_flow)||','||(SELECT count(*) FROM ticker)||','||(SELECT count(*) FROM index_bar)"],cwd=tmp_path,text=True)
             counts=tuple(map(int,result.strip().split(",")))
             if _==0: first=counts
             else: assert counts==first
-        assert first==(2,2,2,2)
+        assert first==(2,2,2,2,2)
+        with (tmp_path/"index.csv").open("w",newline="",encoding="utf-8") as f:
+            w=csv.writer(f); w.writerow(["code","trade_date","open","high","low","close","volume","value","trades","source"]); w.writerow(["TAIEX","2026-11-27","40050","40200","40000","40150","","","","twse"])
+        subprocess.run(command,cwd=tmp_path,check=True,capture_output=True,text=True)
+        index_result=subprocess.check_output([psql,*sql,"-At","-F",",","-c","SELECT (SELECT count(*) FROM index_bar),close,value FROM index_bar WHERE trade_date='2026-11-27'"],cwd=tmp_path,text=True).strip()
+        assert index_result=="2,40150,2000000000"
         # A backfill contains names equal to codes and must preserve daily names.
         with (tmp_path/"tickers.csv").open("w",newline="",encoding="utf-8") as f:
             w=csv.writer(f); w.writerow(["code","name","market"]); w.writerows([["2330","2330","tse"],["2317","2317","tse"]])
@@ -60,8 +66,8 @@ def test_sql_upserts_are_idempotent(tmp_path):
         names=subprocess.check_output([psql,*sql,"-At","-c","SELECT code||':'||name FROM ticker ORDER BY code"],cwd=tmp_path,text=True).strip().splitlines()
         assert names==["2317:Hon Hai","2330:TSMC"]
         ro=[psql,"-h",str(sockdir),"-p",str(port),"-U","grafana_ro","-d","postgres"]
-        reads=subprocess.run([*ro,"-At","-c","SELECT (SELECT count(*) FROM daily_bar)||','||(SELECT count(*) FROM valuation)||','||(SELECT count(*) FROM inst_flow)||','||(SELECT count(*) FROM ticker)"],cwd=tmp_path,capture_output=True,text=True,check=True)
-        assert reads.stdout.strip()=="2,2,2,2"
+        reads=subprocess.run([*ro,"-At","-c","SELECT (SELECT count(*) FROM daily_bar)||','||(SELECT count(*) FROM valuation)||','||(SELECT count(*) FROM inst_flow)||','||(SELECT count(*) FROM ticker)||','||(SELECT count(*) FROM index_bar)"],cwd=tmp_path,capture_output=True,text=True,check=True)
+        assert reads.stdout.strip()=="2,2,2,2,2"
         def denied(sql_text):
             result=subprocess.run([*ro,"-c",sql_text],cwd=tmp_path,env={**role_env,"PGOPTIONS":"-c default_transaction_read_only=off"},capture_output=True,text=True)
             assert result.returncode != 0 and "permission denied" in result.stderr
@@ -105,7 +111,7 @@ def test_cronjob_load_without_optional_reader_password(tmp_path):
     try:
         subprocess.run([pg_ctl,"-D",str(datadir),"-l",str(log),"-o",f"-F -p {port} -k {sockdir} -h ''","-w","start"],check=True,capture_output=True,text=True); started=True
         subprocess.run([psql,"-h",str(sockdir),"-p",str(port),"-U","stockdemo","-d","postgres","-c","CREATE DATABASE stockdemo"],check=True,capture_output=True,text=True)
-        rows={"bars.csv":(["code","trade_date","open","high","low","close","volume","value","trades","source"],[["2330","2026-11-27","100","110","95","105","1000","100000","50","twse"]]),"valuation.csv":(["code","trade_date","pe","dividend_yield","pb"],[]),"flows.csv":(["code","trade_date","foreign_net","trust_net","dealer_net","total_net"],[]),"tickers.csv":(["code","name","market"],[["2330","TSMC","tse"]])}
+        rows={"bars.csv":(["code","trade_date","open","high","low","close","volume","value","trades","source"],[["2330","2026-11-27","100","110","95","105","1000","100000","50","twse"]]),"valuation.csv":(["code","trade_date","pe","dividend_yield","pb"],[]),"flows.csv":(["code","trade_date","foreign_net","trust_net","dealer_net","total_net"],[]),"tickers.csv":(["code","name","market"],[["2330","TSMC","tse"]]),"index.csv":(["code","trade_date","open","high","low","close","volume","value","trades","source"],[])}
         for filename,(header,values) in rows.items():
             with (tmp_path/filename).open("w",newline="",encoding="utf-8") as f:
                 writer=csv.writer(f); writer.writerow(header); writer.writerows(values)
@@ -136,7 +142,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
     dashboard = json.loads((root / "dashboards/tw-stock-demo.json").read_text(encoding="utf-8"))
     panels = dashboard["panels"]
     sql_queries = {
-        "kline": next(p for p in panels if p.get("type") == "candlestick")["targets"][0]["rawSql"],
+        "kline": next(p for p in panels if p.get("id") == 1)["targets"][0]["rawSql"],
         "volume": next(p for p in panels if p.get("title") == "Volume")["targets"][0]["rawSql"],
         "annotation": next(a for a in dashboard["annotations"]["list"] if a["name"] == "Low")["target"]["rawSql"],
         "picker": next(t for t in dashboard["templating"]["list"] if t["name"] == "code")["query"],
@@ -237,7 +243,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
             [*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + long_rows_sql],
             cwd=tmp_path, check=True, capture_output=True, text=True,
         )
-        long_kline_sql = next(p for p in panels if p.get("type") == "candlestick")["targets"][0]["rawSql"].replace(
+        long_kline_sql = next(p for p in panels if p.get("id") == 1)["targets"][0]["rawSql"].replace(
             "${code:sqlstring}", "'2454'",
         )
         assert "$" not in long_kline_sql

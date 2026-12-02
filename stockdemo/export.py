@@ -2,7 +2,7 @@ import argparse, csv, datetime as dt, sys, time, urllib.parse
 from pathlib import Path
 from . import fetch
 from .config import tickers
-from .parse import parse_stock_day_all, parse_bwibbu, parse_t86, parse_tpex, parse_stock_day, parse_finmind
+from .parse import parse_stock_day_all, parse_bwibbu, parse_t86, parse_tpex, parse_stock_day, parse_finmind, parse_taiex_hist, parse_fmtqik
 
 BASE="https://openapi.twse.com.tw/v1/exchangeReport/"
 
@@ -10,7 +10,8 @@ BASE="https://openapi.twse.com.tw/v1/exchangeReport/"
 def urls():
     return {
       "bars": BASE+"STOCK_DAY_ALL", "valuation": BASE+"BWIBBU_ALL",
-      "flows": "https://www.twse.com.tw/rwd/zh/fund/T86", "tpex":"https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"}
+      "flows": "https://www.twse.com.tw/rwd/zh/fund/T86", "tpex":"https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes",
+      "taiex": "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST", "turnover": "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK"}
 
 
 def _write(path, fields, rows):
@@ -23,6 +24,24 @@ BAR_FIELDS="code trade_date open high low close volume value trades source".spli
 VAL_FIELDS="code trade_date pe dividend_yield pb".split()
 FLOW_FIELDS="code trade_date foreign_net trust_net dealer_net total_net".split()
 TICKER_FIELDS="code name market".split()
+INDEX_FIELDS="code trade_date open high low close volume value trades source".split()
+
+
+def _index_month(year, month, pace):
+    query=urllib.parse.urlencode({"date": f"{year:04d}{month:02d}01", "response": "json"})
+    try:
+        pace(); ohlc=parse_taiex_hist(fetch.get_json(urls()["taiex"]+"?"+query))
+    except Exception as e:
+        print(f"TAIEX {year}-{month:02d}: {e}",file=sys.stderr); ohlc=[]
+    try:
+        pace(); turnover=parse_fmtqik(fetch.get_json(urls()["turnover"]+"?"+query))
+    except Exception as e:
+        print(f"FMTQIK {year}-{month:02d}: {e}",file=sys.stderr); turnover={}
+    return [dict(**r, **turnover.get(r["trade_date"], {"volume":None,"value":None,"trades":None})) for r in ohlc]
+
+
+def _dedupe_index(rows):
+    return list({r["trade_date"]:r for r in rows}.values())
 
 
 def _ticker_rows(names=None):
@@ -30,7 +49,7 @@ def _ticker_rows(names=None):
     return [dict(code=c,name=(str(names.get(c, c)).strip() or c),market=m) for c,m in tickers()]
 
 
-def daily(out):
+def daily(out, sleeper=time.sleep):
     out=Path(out); out.mkdir(parents=True,exist_ok=True); errs=[]; names={}
     try:
         raw=fetch.get_json(urls()["bars"]); bars=parse_stock_day_all(raw)
@@ -45,7 +64,7 @@ def daily(out):
                 bars.extend(parse_tpex(raw_tpex, [c]))
                 names.update({str(r.get("SecuritiesCompanyCode", "")).strip(): str(r.get("CompanyName", "")).strip() for r in raw_tpex if r.get("SecuritiesCompanyCode") and str(r.get("CompanyName", "")).strip()})
             except Exception as e: print(f"TPEx {c}: {e}",file=sys.stderr)
-    vals=[]; flows=[]
+    vals=[]; flows=[]; index_rows=[]
     if latest:
         try: vals=parse_bwibbu(fetch.get_json(urls()["valuation"]))
         except Exception as e: print(f"BWIBBU_ALL: {e}",file=sys.stderr)
@@ -53,7 +72,12 @@ def daily(out):
             q=urllib.parse.urlencode({"date":latest.strftime("%Y%m%d"),"selectType":"ALLBUT0999","response":"json"})
             flows=parse_t86(fetch.get_json(urls()["flows"]+"?"+q))
         except Exception as e: print(f"T86: {e}",file=sys.stderr)
-    _write(out/"bars.csv",BAR_FIELDS,bars); _write(out/"valuation.csv",VAL_FIELDS,vals); _write(out/"flows.csv",FLOW_FIELDS,flows); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows(names))
+        def pace(): sleeper(3)
+        if latest.day <= 7:
+            prev=latest.replace(day=1)-dt.timedelta(days=1)
+            index_rows.extend(_index_month(prev.year,prev.month,pace))
+        index_rows.extend(_index_month(latest.year,latest.month,pace))
+    _write(out/"bars.csv",BAR_FIELDS,bars); _write(out/"valuation.csv",VAL_FIELDS,vals); _write(out/"flows.csv",FLOW_FIELDS,flows); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows(names)); _write(out/"index.csv",INDEX_FIELDS,_dedupe_index(index_rows))
     return 0 if bars and "bars" not in errs else 2
 
 
@@ -78,7 +102,13 @@ def backfill(out, months=6, sleeper=time.sleep):
                     url="https://api.finmindtrade.com/api/v4/data?"+urllib.parse.urlencode({"dataset":"TaiwanStockPrice","data_id":code,"start_date":start.isoformat(),"end_date":end.isoformat()})
                     rows.extend(parse_finmind(fetch.get_json(url),code,[code]))
                 except Exception as fallback: print(f"FinMind {code}: {fallback}",file=sys.stderr)
-    _write(out/"bars.csv",BAR_FIELDS,rows); _write(out/"valuation.csv",VAL_FIELDS,[]); _write(out/"flows.csv",FLOW_FIELDS,[]); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows()); return 0 if rows else 2
+    index_rows=[]
+    def pace_index():
+        nonlocal twse_calls
+        if twse_calls: sleeper(3)
+        twse_calls += 1
+    for year,month in reversed(months_list): index_rows.extend(_index_month(year,month,pace_index))
+    _write(out/"bars.csv",BAR_FIELDS,rows); _write(out/"valuation.csv",VAL_FIELDS,[]); _write(out/"flows.csv",FLOW_FIELDS,[]); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows()); _write(out/"index.csv",INDEX_FIELDS,_dedupe_index(index_rows)); return 0 if rows else 2
 
 
 def main(argv=None):

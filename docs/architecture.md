@@ -36,11 +36,11 @@ pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine`
 ## Data flow
 
 1. **Daily (CronJob `stock-demo-daily`, `30 7 * * 1-5` UTC = 15:30 Taipei):** the exporter reads `STOCK_DAY_ALL` for
-   prices and the latest trade date, then `BWIBBU_ALL` (valuation) and `T86` (institutional flows) for that date, and the
-   TPEx daily close for `otc` stocks. It writes `bars.csv`, `valuation.csv`, `flows.csv` and `tickers.csv`. Then `psql`
+   prices and the latest trade date, then `BWIBBU_ALL` (valuation) and `T86` (institutional flows) for that date, plus `MI_5MINS_HIST` and `FMTQIK` for the latest trade month (also the previous month during days 1–7), and the
+   TPEx daily close for `otc` stocks. It writes `bars.csv`, `valuation.csv`, `flows.csv`, `tickers.csv` and `index.csv`. Then `psql`
    creates the tables if needed and upserts each CSV through a temporary staging table.
 2. **Backfill (Job `stock-demo-backfill`, an ArgoCD Sync hook that runs on every sync):** month by month for the last 11 months (the Job passes `--months 11`; the CLI default is 6), so the default 6-month view starts with at least 59 earlier bars for MA60. TWSE
-   `STOCK_DAY` per listed stock, at least 3 s apart; OTC stocks and failed months fall back to FinMind. It writes
+   `STOCK_DAY` per listed stock and `MI_5MINS_HIST` plus `FMTQIK` per month, at least 3 s apart; OTC stocks and failed months fall back to FinMind. It writes
    prices only (the other CSVs are header-only so the same loader runs).
 3. **Live:** one MIS request per cycle for all stocks, only Mon–Fri 09:00–13:35 Asia/Taipei. Outside those hours the
    poller makes no calls and keeps serving the last values.

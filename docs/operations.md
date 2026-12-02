@@ -27,7 +27,7 @@ known price.
 
 | Variable | Default | Used by |
 |---|---|---|
-| `STOCKDEMO_TICKERS` | `2330:tse,2317:tse,2454:tse,0050:tse,6488:otc` | exporter and poller; codes must be alphanumeric, market `tse` or `otc` |
+| `STOCKDEMO_TICKERS` | `2330:tse,2317:tse,2454:tse,0050:tse,6488:otc,2308:tse,3711:tse,2303:tse,2881:tse,2412:tse` | exporter and poller; codes must be alphanumeric, market `tse` or `otc` |
 | `STOCKDEMO_POLL_SECONDS` | `10` (minimum 5) | poller |
 
 ## Deploy on a cluster

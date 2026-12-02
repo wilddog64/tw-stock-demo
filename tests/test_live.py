@@ -75,3 +75,8 @@ def test_ticker_config_rejects_non_alphanumeric(monkeypatch):
     from stockdemo.config import tickers
     monkeypatch.setenv("STOCKDEMO_TICKERS",'2330:tse,a"b:tse,6488:otc')
     assert tickers()==[("2330","tse"),("6488","otc")]
+
+def test_default_tickers_are_ten(monkeypatch):
+    from stockdemo.config import tickers
+    monkeypatch.delenv("STOCKDEMO_TICKERS", raising=False)
+    assert tickers()==[("2330","tse"),("2317","tse"),("2454","tse"),("0050","tse"),("6488","otc"),("2308","tse"),("3711","tse"),("2303","tse"),("2881","tse"),("2412","tse")]

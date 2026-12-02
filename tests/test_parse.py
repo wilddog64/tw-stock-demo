@@ -83,3 +83,21 @@ def test_nonfinite_and_missing_mis_timestamp():
     assert parse.number("NaN") is None and parse.number("Infinity") is None and parse.number("X0.00") is None
     row=parse.parse_mis({"msgArray":[{"c":"2330","z":"10","y":"9","tlong":""}]})["2330"]
     assert row["timestamp"] is None
+
+
+def test_taiex_hist_and_fmtqik(fixture_data):
+    from datetime import date
+    from decimal import Decimal
+    hist=fixture_data("taiex_mi_5mins_hist_202611.json")
+    rows=parse.parse_taiex_hist(hist)
+    assert len(rows)==3 and rows[0]==dict(code="TAIEX",trade_date=date(2026,11,2),open=Decimal("45034.53"),high=Decimal("45156.17"),low=Decimal("44399.10"),close=Decimal("44920.14"),source="twse")
+    for bad in (fixture_data("taiex_mi_5mins_hist_future.json"),{},None,{"stat":"OK"},dict(hist,stat="FAIL")):
+        assert parse.parse_taiex_hist(bad)==[]
+    broken=dict(hist,data=[hist["data"][0][:1]+["--"]+hist["data"][0][2:],hist["data"][0][:4],hist["data"][1]])
+    assert len(parse.parse_taiex_hist(broken))==1
+    turnover=parse.parse_fmtqik(fixture_data("twse_fmtqik_202611.json"))
+    assert len(turnover)==3 and turnover[date(2026,11,2)]==dict(volume=10422514115,value=799687507911,trades=4104242)
+    for bad in ({"stat":"future"},None,dict(fixture_data("twse_fmtqik_202611.json"),stat="FAIL")):
+        assert parse.parse_fmtqik(bad)=={}
+    fmt=fixture_data("twse_fmtqik_202611.json"); fmt["data"]=[fmt["data"][0][:1]+["--"]+fmt["data"][0][2:],fmt["data"][0][:3]]
+    assert parse.parse_fmtqik(fmt)=={}
