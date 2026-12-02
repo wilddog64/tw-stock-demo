@@ -63,7 +63,10 @@
         }
       },
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "unit": "currency:financial:NT$",
+          "decimals": 2
+        },
         "overrides": [
           {
             "matcher": {
@@ -211,7 +214,7 @@
     {
       "id": 2,
       "title": "Institutional net flows",
-      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Flows start with the first daily run; the backfill loads prices only.",
       "type": "timeseries",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -252,7 +255,7 @@
         {
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT DISTINCT ON (code) code, trade_date, pe, dividend_yield, pb FROM valuation ORDER BY code, trade_date DESC"
+          "rawSql": "SELECT DISTINCT ON (v.code) v.code || CASE WHEN t.name IS NOT NULL AND t.name <> v.code THEN ' ' || t.name ELSE '' END AS code, to_char(v.trade_date, 'YYYY-MM-DD') AS trade_date, v.pe, v.dividend_yield, v.pb FROM valuation v LEFT JOIN ticker t ON t.code = v.code ORDER BY v.code, v.trade_date DESC"
         }
       ],
       "gridPos": {
@@ -285,6 +288,7 @@
       },
       "fieldConfig": {
         "defaults": {
+          "unit": "currency:financial:NT$",
           "decimals": 2
         },
         "overrides": []

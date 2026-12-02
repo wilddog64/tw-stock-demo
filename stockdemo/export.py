@@ -1,4 +1,4 @@
-import argparse, csv, datetime as dt, os, sys, time, urllib.parse
+import argparse, csv, datetime as dt, sys, time, urllib.parse
 from pathlib import Path
 from . import fetch
 from .config import tickers

@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,6 +11,8 @@ import pytest
 def test_dashboard_live_tile_queries_with_promtool(tmp_path):
     promtool = shutil.which("promtool")
     if not promtool:
+        if os.environ.get("REQUIRE_PROMTOOL") == "1":
+            pytest.fail("REQUIRE_PROMTOOL=1 but promtool not installed")
         pytest.skip("promtool not installed")
 
     root = Path(__file__).resolve().parents[1]

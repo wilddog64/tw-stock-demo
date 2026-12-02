@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.0.5 (unreleased)
+## v0.0.6 (unreleased)
+
+- Daily Job makes one attempt; Valuation shows `code name` and plain dates; Last price and the K-line axis in NT$; flows panel says when its data starts; upgrade note: deleting the old dashboard ConfigMap is required.
+- `make lint` requires pyflakes; `make test-all` runs every gate with promtool and Postgres required; MA20/MA60 tested on full windows.
+
+## v0.0.5 (2026-12-01)
 
 - Valuation panel renders (table query format); Taipei-time note; thousands separators on volume and institutional flows; each moving average starts once its window is full; unchanged price shows in a neutral colour; deeper backfill so the default 6-month view starts with full history (0.0.5b); the backfill Job no longer retries a failed pod, so a failure does not re-fetch the whole history inside the Job (0.0.5c).
 

@@ -1,8 +1,13 @@
-.PHONY: test lint test-sql
+.PHONY: test lint test-all test-sql
 test:
 	python3 -m pytest -q tests
 lint:
-	@if python3 -m pyflakes --version >/dev/null 2>&1; then python3 -m pyflakes stockdemo tests; else python3 -m py_compile stockdemo/*.py tests/*.py; fi
+	@if python3 -m pyflakes --version >/dev/null 2>&1; then python3 -m pyflakes stockdemo tests; else echo 'make lint: pyflakes is not installed (python3 -m pip install pyflakes==3.2.0)' >&2; exit 1; fi
+
+test-all:
+	$(MAKE) lint
+	REQUIRE_PROMTOOL=1 python3 -m pytest -q -rs tests
+	$(MAKE) test-sql
 
 test-sql:
 	docker run --rm -v "$(CURDIR)":/src:ro postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 \

@@ -3,7 +3,8 @@
 ## Tests
 
     make test     # python3 -m pytest -q tests
-    make lint     # pyflakes if installed, else py_compile
+    make lint     # pyflakes (required; fails if not installed)
+    make test-all # lint, tests with REQUIRE_PROMTOOL=1, then make test-sql (docker)
 
 The tests never use the network: `tests/conftest.py` replaces `urllib.request.urlopen` with a function that fails, and
 every test that needs data loads a captured response from `tests/fixtures/`.
@@ -14,8 +15,8 @@ every test that needs data loads a captured response from `tests/fixtures/`.
 | `tests/test_export.py` | the four CSVs and headers, degraded sources, exit codes, backfill throttle and FinMind fallback, the backfill Job's 11-month argument and consecutive months |
 | `tests/test_live.py` | trading-hours gate, backoff, `/metrics` text, label escaping, minimum interval |
 | `tests/test_assets.py` | manifests render and follow the rules below; the ConfigMap matches the source files; dashboard structure (colors, panels, live-tile queries, layout) and datasources |
-| `tests/test_sql.py` | load twice gives the same rows; backfill keeps real names; also runs the dashboard SQL (`make test-sql`; skips unless `psql`, `pg_ctl` and `initdb` are installed) |
-| `tests/test_promql.py` | evaluates live-tile expressions with `promtool` (skipped when `promtool` is not installed) |
+| `tests/test_sql.py` | load twice gives the same rows; backfill keeps real names; also runs the dashboard SQL (`make test-sql`; skips unless `psql`, `pg_ctl` and `initdb` are installed); MA windows checked on 65 rows |
+| `tests/test_promql.py` | evaluates live-tile expressions with `promtool` (skipped when `promtool` is not installed); `REQUIRE_PROMTOOL=1` makes a missing promtool a failure |
 
 To run `test_sql.py` without installing Postgres, use the pinned image:
 
