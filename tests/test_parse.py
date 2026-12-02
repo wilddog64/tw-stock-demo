@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+import pytest
 from stockdemo import parse
 
 def test_stock_day_all(fixture_data):
@@ -99,3 +100,35 @@ def test_taiex_hist_and_fmtqik(fixture_data):
         assert parse.parse_fmtqik(bad)=={}
     fmt=fixture_data("twse_fmtqik_202611.json"); fmt["data"]=[fmt["data"][0][:1]+["--"]+fmt["data"][0][2:],fmt["data"][0][:3]]
     assert parse.parse_fmtqik(fmt)=={}
+
+
+def test_taiex_parsers_bad_rows(fixture_data):
+    cases = (
+        ("taiex_mi_5mins_hist_202611.json", parse.parse_taiex_hist, []),
+        ("twse_fmtqik_202611.json", parse.parse_fmtqik, {}),
+    )
+    for filename, parser, empty in cases:
+        fx = fixture_data(filename)
+        good = fx["data"]
+        row0 = good[0]
+        d0 = row0[0]
+        clean = parser(fx)
+        blank = row0[:1] + ["--"] * (len(row0) - 1)
+
+        assert parser(dict(fx, data=None)) == empty
+        for malformed in ("oops", 123):
+            with pytest.raises(ValueError, match="not a list"):
+                parser(dict(fx, data=malformed))
+        assert parser(dict(fx, data=[])) == empty
+
+        for extra in ((["合計"] + row0[1:]), (["--"] + row0[1:]), None, 42,
+                      {}, [], ["x"]):
+            assert parser(dict(fx, data=good + [extra])) == clean
+
+        for rows in ((["合計"] + row0[1:], None), (["x"], []),
+                     (["合計"] + blank[1:],)):
+            with pytest.raises(ValueError, match=f"all {len(rows)} rows unreadable"):
+                parser(dict(fx, data=list(rows)))
+
+        assert parser(dict(fx, data=[[d0]])) == empty
+        assert parser(dict(fx, data=[blank, None])) == empty

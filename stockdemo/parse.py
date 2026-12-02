@@ -53,25 +53,50 @@ def parse_stock_day(data, code, allowed=None):
     return rows
 
 
+def _dated_rows(data, label):
+    raw_rows = data.get("data")
+    if raw_rows is None:
+        return []
+    if not isinstance(raw_rows, list):
+        raise ValueError(f"{label} data is not a list")
+
+    rows = []
+    unreadable = 0
+    for row in raw_rows:
+        if not isinstance(row, list) or not row:
+            unreadable += 1
+            continue
+        try:
+            trade_date = roc_date(row[0])
+        except ValueError:
+            unreadable += 1
+            continue
+        rows.append((row, trade_date))
+
+    if raw_rows and unreadable == len(raw_rows):
+        raise ValueError(f"{label}: all {len(raw_rows)} rows unreadable")
+    return rows
+
+
 def parse_taiex_hist(data):
     if not isinstance(data, dict) or data.get("stat") != "OK": return []
     rows=[]
-    for r in data.get("data", []):
+    for r, trade_date in _dated_rows(data, "TAIEX"):
         if len(r) >= 5:
             prices=[number(x) for x in r[1:5]]
             if all(x is not None for x in prices):
-                rows.append(dict(code="TAIEX", trade_date=roc_date(r[0]), open=prices[0], high=prices[1], low=prices[2], close=prices[3], source="twse"))
+                rows.append(dict(code="TAIEX", trade_date=trade_date, open=prices[0], high=prices[1], low=prices[2], close=prices[3], source="twse"))
     return rows
 
 
 def parse_fmtqik(data):
     if not isinstance(data, dict) or data.get("stat") != "OK": return {}
     out={}
-    for r in data.get("data", []):
+    for r, trade_date in _dated_rows(data, "FMTQIK"):
         if len(r) >= 4:
             vol, val, trades = (number(x) for x in r[1:4])
             if None not in (vol, val, trades):
-                out[roc_date(r[0])]=dict(volume=int(vol), value=int(val), trades=int(trades))
+                out[trade_date]=dict(volume=int(vol), value=int(val), trades=int(trades))
     return out
 
 
