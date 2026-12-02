@@ -139,6 +139,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         "volume": next(p for p in panels if p.get("title") == "Volume")["targets"][0]["rawSql"],
         "annotation": next(a for a in dashboard["annotations"]["list"] if a["name"] == "Low")["target"]["rawSql"],
         "picker": next(t for t in dashboard["templating"]["list"] if t["name"] == "code")["query"],
+        "valuation": next(p for p in panels if p.get("title") == "Valuation")["targets"][0]["rawSql"],
     }
     for name, query in sql_queries.items():
         query = query.replace("${code:sqlstring}", "'2330'")
@@ -177,6 +178,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         ticker_sql = "('2330','台積電','tse'),('0050','0050','tse')"
         subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + rows_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO ticker (code,name,market) VALUES " + ticker_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO valuation (code,trade_date,pe,dividend_yield,pb) VALUES ('2330','2026-11-27',22.0,1.0,8.0),('2330','2026-11-28',23.2,0.96,8.45),('2317','2026-11-28',13.8,3.15,1.62),('0050','2026-11-28',NULL,3.5,NULL)"], cwd=tmp_path, check=True, capture_output=True, text=True)
 
         def query_rows(query):
             result = subprocess.run([*psql_args, "-At", "-F", "|", "-c", query], cwd=tmp_path, check=True, capture_output=True, text=True)
@@ -212,6 +214,8 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert len(annotation) == 1
         assert annotation[0][0] == "2026-11-06" and annotation[0][1].startswith("Low 95")
         assert query_rows(sql_queries["picker"]) == [["0050", "0050"], ["2330 台積電", "2330"]]
+        assert query_rows(sql_queries["valuation"]) == [["0050", "2026-11-28", "", "3.5", ""], ["2317", "2026-11-28", "13.8", "3.15", "1.62"], ["2330 台積電", "2026-11-28", "23.2", "0.96", "8.45"]]
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries["valuation"] + ") q") == [["text"], ["text"], ["text"]]
     finally:
         if started:
             subprocess.run([pg_ctl, "-D", str(datadir), "-m", "immediate", "-w", "stop"], check=True, capture_output=True, text=True)

@@ -40,9 +40,7 @@ Requirements: kube-prometheus-stack (for the ServiceMonitor and Grafana), a defa
 
 The dashboard ConfigMap is created by `kubectl apply -k .`; when Grafana’s sidecar watches all namespaces, no manual import is needed. Add a Grafana Postgres datasource with uid `tw-stock-pg` (host `stock-demo-pg.stock-demo:5432`, database `stockdemo`, user `grafana_ro`, password from Secret key `grafana_password`).
 
-Upgrading from v0.0.3 with `kubectl apply -k`: the dashboard ConfigMap is renamed to
-`tw-stock-demo-dashboard-v2`; `apply` does not prune, so delete the old one once:
-`kubectl -n stock-demo delete configmap tw-stock-demo-dashboard`. ArgoCD (prune) does this by itself.
+Upgrading from v0.0.3 with `kubectl apply -k`: the dashboard ConfigMap is renamed to `tw-stock-demo-dashboard-v2` and `apply` does not prune, so you **must** delete the old one: `kubectl -n stock-demo delete configmap tw-stock-demo-dashboard`. While both exist, Grafana refuses the duplicate title and stops updating every dashboard from that sidecar provider, not just this one. ArgoCD (prune) does this by itself.
 
 On the hub cluster this is M2's job: an ArgoCD app pointing at the repo root, an ExternalSecret that syncs the password
 from Vault, and the datasource and dashboard provisioned through the Grafana sidecars. Do not apply by hand there.
@@ -63,7 +61,7 @@ Run the SQL integration tests with `make test-sql`.
 
 | Symptom | Likely cause |
 |---|---|
-| Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The next run catches up; re-run by hand if needed. |
+| Daily Job failed, export exited 2 | `STOCK_DAY_ALL` unreachable or empty (holiday, TWSE maintenance). The next run catches up; re-run by hand if needed. The Job makes one attempt (`backoffLimit: 0`); it is not retried until the next scheduled run. |
 | Backfill Job failed (sync failed) | The Job makes one attempt (`backoffLimit: 0`). Check the `export` and `load` container logs. On the hub, ArgoCD retries the sync up to 5 times, then stops for that revision. Fix the cause, then sync again; the daily run fills only the newest day, so history still needs a successful backfill. |
 | Valuation or flows panel empty for a day | that source failed (stderr in the `export` log) or the stock is an ETF (no valuation upstream). |
 | Valuation shows a red warning (`db has no time column`) | a Postgres target without `format: table`; fixed in v0.0.5 — every Postgres target declares it and `tests/test_assets.py` checks. |

@@ -5,7 +5,8 @@ PANEL_TAIPEI_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker
 DASHBOARD_TAIPEI_DESCRIPTION = "Delayed Taiwan stock data for demonstration. Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
 KLINE_V005_SQL = "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time"
 PANEL_2_SQL = "SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code=${code:sqlstring} ORDER BY trade_date"
-PANEL_3_SQL = "SELECT DISTINCT ON (code) code, trade_date, pe, dividend_yield, pb FROM valuation ORDER BY code, trade_date DESC"
+PANEL_3_SQL = "SELECT DISTINCT ON (v.code) v.code || CASE WHEN t.name IS NOT NULL AND t.name <> v.code THEN ' ' || t.name ELSE '' END AS code, to_char(v.trade_date, 'YYYY-MM-DD') AS trade_date, v.pe, v.dividend_yield, v.pb FROM valuation v LEFT JOIN ticker t ON t.code = v.code ORDER BY v.code, v.trade_date DESC"
+PANEL_FLOWS_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Flows start with the first daily run; the backfill loads prices only."
 UNCHANGED_MAPPING = [{"type": "value", "options": {"0": {"color": "text", "index": 0}}}]
 
 
@@ -127,6 +128,7 @@ def test_hub_ready_assets():
         app_volume = next(v for v in pod_spec["volumes"] if v["name"] == "app")
         assert {"key": "roles.sql", "path": "roles.sql"} in app_volume["configMap"]["items"]
     assert type(job["spec"].get("backoffLimit")) is int and job["spec"]["backoffLimit"] == 0
+    assert type(cron["spec"]["jobTemplate"]["spec"].get("backoffLimit")) is int and cron["spec"]["jobTemplate"]["spec"]["backoffLimit"] == 0
     assert job["spec"]["activeDeadlineSeconds"] == 1800
     assert "argocd.argoproj.io/hook" not in cron["metadata"].get("annotations",{})
     assert job["metadata"]["annotations"]["argocd.argoproj.io/hook"]=="Sync"
@@ -250,8 +252,13 @@ def test_dashboard_v005_polish():
     assert panels[2]["targets"][0]["rawSql"] == PANEL_2_SQL
     assert panels[2]["fieldConfig"]["defaults"]["unit"] == "locale"
     assert panels[7]["fieldConfig"]["defaults"]["unit"] == "locale"
-    for panel_id in (1, 7, 2):
+    assert panels[4]["fieldConfig"]["defaults"]["unit"] == "currency:financial:NT$"
+    assert panels[1]["fieldConfig"]["defaults"] == {"unit": "currency:financial:NT$", "decimals": 2}
+    assert "unit" not in panels[6]["fieldConfig"]["defaults"]
+    assert "fieldConfig" not in panels[3]
+    for panel_id in (1, 7):
         assert panels[panel_id]["description"] == PANEL_TAIPEI_DESCRIPTION
+    assert panels[2]["description"] == PANEL_FLOWS_DESCRIPTION
     assert d["description"] == DASHBOARD_TAIPEI_DESCRIPTION
     assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3)} == {1: "K-line", 7: "Volume", 2: "Institutional net flows", 3: "Valuation"}
     assert d["title"] == "Taiwan Stock Demo — delayed data for demonstration"
