@@ -1,6 +1,12 @@
 import json, pathlib, subprocess, shutil
 import pytest
 
+
+TREND_SQL = "WITH b AS (SELECT code, trade_date, close FROM daily_bar WHERE code <> 'TAIEX' UNION ALL SELECT code, trade_date, close FROM index_bar WHERE code = 'TAIEX'), m AS (SELECT code, trade_date, close, avg(close) OVER (PARTITION BY code ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (PARTITION BY code ORDER BY trade_date) AS n FROM b), s AS (SELECT code, trade_date, close, ma20, n, lag(ma20, 5) OVER (PARTITION BY code ORDER BY trade_date) AS ma20_prev, row_number() OVER (PARTITION BY code ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN s.code = 'TAIEX' THEN 'TAIEX 加權指數' ELSE s.code || CASE WHEN t.name IS NOT NULL AND t.name <> s.code THEN ' ' || t.name ELSE '' END END AS code, to_char(s.trade_date, 'YYYY-MM-DD') AS trade_date, s.close, CASE WHEN s.n >= 25 THEN round(s.ma20, 2) END AS ma20, CASE WHEN s.n < 25 THEN NULL WHEN s.close > s.ma20 THEN '均線上' WHEN s.close < s.ma20 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN s.n < 25 THEN NULL WHEN s.ma20 > s.ma20_prev THEN '往上' WHEN s.ma20 < s.ma20_prev THEN '往下' ELSE '持平' END AS ma20_direction, CASE WHEN s.n < 25 THEN '資料不足' WHEN s.close > s.ma20 AND s.ma20 > s.ma20_prev THEN '偏多' WHEN s.close < s.ma20 AND s.ma20 < s.ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s LEFT JOIN ticker t ON t.code = s.code WHERE s.latest = 1 ORDER BY (s.code <> 'TAIEX'), s.code"
+TREND_TILE_SQL = "WITH m AS (SELECT trade_date, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}), s AS (SELECT close, ma20, n, lag(ma20, 5) OVER (ORDER BY trade_date) AS ma20_prev, row_number() OVER (ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN n < 25 THEN '資料不足' WHEN close > ma20 AND ma20 > ma20_prev THEN '偏多' WHEN close < ma20 AND ma20 < ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s WHERE latest = 1"
+SIGNAL_MAPPINGS = [{'type': 'value', 'options': {'偏多': {'color': 'red', 'index': 0}, '偏空': {'color': 'green', 'index': 1}, '整理': {'color': 'gray', 'index': 2}, '資料不足': {'color': 'transparent', 'index': 3}}}]
+TREND_FIELD_CONFIG = {'defaults': {}, 'overrides': [{'matcher': {'id': 'byName', 'options': 'code'}, 'properties': [{'id': 'displayName', 'value': 'Code'}]}, {'matcher': {'id': 'byName', 'options': 'trade_date'}, 'properties': [{'id': 'displayName', 'value': 'Date'}]}, {'matcher': {'id': 'byName', 'options': 'close'}, 'properties': [{'id': 'displayName', 'value': 'Close'}, {'id': 'decimals', 'value': 2}]}, {'matcher': {'id': 'byName', 'options': 'ma20'}, 'properties': [{'id': 'displayName', 'value': 'MA20'}, {'id': 'decimals', 'value': 2}]}, {'matcher': {'id': 'byName', 'options': 'position'}, 'properties': [{'id': 'displayName', 'value': 'Price vs MA20'}]}, {'matcher': {'id': 'byName', 'options': 'ma20_direction'}, 'properties': [{'id': 'displayName', 'value': 'MA20 direction'}]}, {'matcher': {'id': 'byName', 'options': 'signal'}, 'properties': [{'id': 'displayName', 'value': 'Signal'}, {'id': 'custom.cellOptions', 'value': {'type': 'color-background'}}, {'id': 'mappings', 'value': [{'type': 'value', 'options': {'偏多': {'color': 'red', 'index': 0}, '偏空': {'color': 'green', 'index': 1}, '整理': {'color': 'gray', 'index': 2}, '資料不足': {'color': 'transparent', 'index': 3}}}]}]}]}
+
 PANEL_TAIPEI_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
 DASHBOARD_TAIPEI_DESCRIPTION = "Delayed Taiwan stock data for demonstration. Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
 KLINE_V005_SQL = "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time"
@@ -239,7 +245,7 @@ def test_dashboard_v004a_features():
     assert panels[6]["fieldConfig"]["defaults"]["mappings"][0]["options"] == {"0": {"text": "Closed", "color": "gray"}, "1": {"text": "Open", "color": "red"}}
     assert "AS __text" in d["templating"]["list"][0]["query"] and "AS __value" in d["templating"]["list"][0]["query"]
 
-    expected_grid = {1:{"x":0,"y":12,"w":16,"h":9},7:{"x":0,"y":21,"w":16,"h":4},2:{"x":16,"y":12,"w":8,"h":13},3:{"x":0,"y":25,"w":8,"h":8},4:{"x":8,"y":25,"w":6,"h":5},5:{"x":14,"y":25,"w":6,"h":5},6:{"x":20,"y":25,"w":4,"h":5},8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":4}}
+    expected_grid = {10:{"x":0,"y":33,"w":24,"h":13},11:{"x":8,"y":30,"w":16,"h":3},1:{"x":0,"y":12,"w":16,"h":9},7:{"x":0,"y":21,"w":16,"h":4},2:{"x":16,"y":12,"w":8,"h":13},3:{"x":0,"y":25,"w":8,"h":8},4:{"x":8,"y":25,"w":6,"h":5},5:{"x":14,"y":25,"w":6,"h":5},6:{"x":20,"y":25,"w":4,"h":5},8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":4}}
     for panel_id, grid in expected_grid.items():
         assert panels[panel_id]["gridPos"] == grid
     assert _disjoint(d["panels"])
@@ -252,7 +258,7 @@ def test_dashboard_v005_polish():
     d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
     panels = {panel["id"]: panel for panel in d["panels"]}
     postgres_panels = [panel for panel in d["panels"] if panel.get("datasource", {}).get("uid") == "tw-stock-pg"]
-    assert {panel["id"] for panel in postgres_panels} == {1, 7, 2, 3, 8, 9}
+    assert {panel["id"] for panel in postgres_panels} == {1, 7, 2, 3, 8, 9, 10, 11}
     for panel in postgres_panels:
         for target in panel["targets"]:
             assert target.get("rawQuery") is True and target.get("format") == "table"
@@ -271,7 +277,7 @@ def test_dashboard_v005_polish():
         assert panels[panel_id]["description"] == PANEL_TAIPEI_DESCRIPTION
     assert panels[2]["description"] == PANEL_FLOWS_DESCRIPTION
     assert d["description"] == DASHBOARD_TAIPEI_DESCRIPTION
-    assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3, 8, 9)} == {1: "K-line ${code:text}", 7: "Volume", 2: "Institutional net flows", 3: "Valuation", 8: "TAIEX 加權指數", 9: "TAIEX turnover (億元)"}
+    assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3, 8, 9, 10, 11)} == {1: "K-line ${code:text}", 7: "Volume", 2: "Institutional net flows", 3: "Valuation", 8: "TAIEX 加權指數", 9: "TAIEX turnover (億元)", 10: "均線趨勢 (MA20)", 11: "均線趨勢 ${code:text}"}
     assert d["title"] == "Taiwan Stock Demo — delayed data for demonstration"
 
 
@@ -296,7 +302,24 @@ def test_dashboard_v008_taiex():
     assert "NT$" not in json.dumps(panels[8]["fieldConfig"])+json.dumps(panels[9]["fieldConfig"])
     assert panels[8]["description"]=="Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$; the code picker does not change it."
     assert panels[9]["description"]=="Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Market turnover in 億元 (100 million NT$); red on up days, green on down days."
-    assert [p["id"] for p in d["panels"]][-2:]==[8,9]
+    assert [p["id"] for p in d["panels"]][-4:]==[8,9,10,11]
     low=next(a for a in d["annotations"]["list"] if a["name"]=="Low")
     assert low["filter"]=={"exclude":False,"ids":[1]}
     assert panels[1]["targets"][0]["rawSql"]==KLINE_V005_SQL
+
+
+def test_dashboard_v009_trend():
+    d=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    panels={p["id"]:p for p in d["panels"]}
+    table,tile=panels[10],panels[11]
+    assert table["type"]=="table" and table["targets"][0]["rawSql"]==TREND_SQL and table["fieldConfig"]==TREND_FIELD_CONFIG
+    assert table["gridPos"]=={"x":0,"y":33,"w":24,"h":13} and table["title"]=="均線趨勢 (MA20)"
+    assert table["description"]=="Rule of thumb on the 20-day moving average (月線): price above a rising MA20 = 偏多 (may rise); price below a falling MA20 = 偏空 (may fall); anything else = 整理. MA20 direction compares today's MA20 with 5 trading days earlier; a signal needs 25 bars. Demo, not investment advice."
+    assert tile["type"]=="stat" and tile["targets"][0]["rawSql"]==TREND_TILE_SQL
+    assert tile["fieldConfig"]=={"defaults":{"mappings":SIGNAL_MAPPINGS},"overrides":[]}
+    assert tile["options"]=={"reduceOptions":{"values":False,"calcs":["lastNotNull"],"fields":"/^signal$/"},"textMode":"value","colorMode":"background","graphMode":"none","justifyMode":"center"}
+    assert tile["gridPos"]=={"x":8,"y":30,"w":16,"h":3} and tile["title"]=="均線趨勢 ${code:text}"
+    assert tile["description"]=="The selected stock's MA20 signal: 偏多 = price above a rising MA20, 偏空 = price below a falling MA20, otherwise 整理; needs 25 bars. Demo, not investment advice."
+    assert all("not investment advice" in p["description"] for p in (table,tile))
+    assert "unit" not in json.dumps([table["fieldConfig"],tile["fieldConfig"]])
+    assert [p["id"] for p in d["panels"]][-2:]==[10,11]

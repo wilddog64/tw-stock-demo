@@ -149,14 +149,18 @@ def test_dashboard_sql_against_postgres(tmp_path):
         "annotation": next(a for a in dashboard["annotations"]["list"] if a["name"] == "Low")["target"]["rawSql"],
         "picker": next(t for t in dashboard["templating"]["list"] if t["name"] == "code")["query"],
         "valuation": next(p for p in panels if p.get("title") == "Valuation")["targets"][0]["rawSql"],
+        "trend": next(p for p in panels if p.get("id") == 10)["targets"][0]["rawSql"],
+        "trend_tile": next(p for p in panels if p.get("id") == 11)["targets"][0]["rawSql"],
     }
     for name, query in sql_queries.items():
-        query = query.replace("${code:sqlstring}", "'2330'")
+        if name != "trend_tile":
+            query = query.replace("${code:sqlstring}", "'2330'")
         query = query.replace(
             "$__timeFilter(trade_date)",
             "trade_date BETWEEN '2026-11-03T00:00:00Z' AND '2026-11-30T00:00:00Z'",
         )
-        assert "$" not in query, f"unsubstituted Grafana variable or macro in {name} query"
+        if name != "trend_tile":
+            assert "$" not in query, f"unsubstituted Grafana variable or macro in {name} query"
         sql_queries[name] = query
 
     datadir, sockdir, log = tmp_path / "data", tmp_path / "socket", tmp_path / "postgres.log"
@@ -279,6 +283,62 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert_average(long_kline[60][8], average(long_closes[1:61]))
         assert_average(long_kline[19][6], average(long_closes[10:20]))
         assert_average(long_kline[19][5], average(long_closes[15:20]))
+
+        trend_cases = {
+            "UP": [101 + i for i in range(30)],
+            "DN1": [130 - i for i in range(30)],
+            "MIX": [101 + i for i in range(29)] + [50],
+            "MIXUP": [129 - i for i in range(29)] + [150],
+            "NEW": [101 + i for i in range(24)],
+            "B25": [101 + i for i in range(25)],
+            "FLAT": [100] * 30,
+            "LAG5": [100, 100, 100, 100, 200] + [100] * 24 + [102],
+            "EQ": [50] * 10 + [100] * 20,
+            "EQD": [150] * 10 + [100] * 20,
+        }
+        trend_dates = [datetime.date(2026, 12, 1) + datetime.timedelta(days=i) for i in range(1, 31)]
+        trend_values = []
+        for code, closes_for_code in trend_cases.items():
+            for i, close in enumerate(closes_for_code):
+                date = trend_dates[i].isoformat()
+                trend_values.append((code, date, close, close, close, close, 1, 1, 1, "test"))
+        trend_rows_sql = ",".join("(" + ",".join("'" + str(v).replace("'", "''") + "'" for v in row) + ")" for row in trend_values)
+        subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + trend_rows_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
+        index_rows = []
+        for i, date in enumerate(trend_dates):
+            close = 40001 + i
+            index_rows.append("('TAIEX','%s',%s,%s,%s,%s,1,1,1,'test')" % (date.isoformat(), close, close, close, close))
+        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + ",".join(index_rows)], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO ticker (code,name,market) VALUES ('UP','上漲測試','tse'),('FLAT','FLAT','tse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','2027-01-15',1,1,1,1,1,1,1,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('UP','2027-01-15',1,1,1,1,1,1,1,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
+        trend_rows = query_rows(sql_queries["trend"])
+        assert trend_rows[0][0] == "TAIEX 加權指數"
+        codes = [r[0].split()[0] for r in trend_rows[1:]]
+        assert codes == sorted(codes)
+        trend_by_code = {row[0].split()[0]: row for row in trend_rows}
+        expected_signals = {"UP":"偏多", "DN1":"偏空", "MIX":"整理", "MIXUP":"整理", "NEW":"資料不足", "B25":"偏多", "FLAT":"整理", "EQ":"整理", "EQD":"整理", "LAG5":"偏多"}
+        for code, signal in expected_signals.items():
+            assert trend_by_code[code][6] == signal
+            assert trend_by_code[code][1] == max(d.isoformat() for d in trend_dates[:len(trend_cases[code])])
+        assert trend_by_code["MIX"][4:] == ["均線下", "往上", "整理"]
+        assert trend_by_code["MIXUP"][3:] == ["112.00", "均線上", "往下", "整理"]
+        assert trend_by_code["LAG5"][3:] == ["100.10", "均線上", "往上", "偏多"]
+        assert trend_by_code["UP"][0] == "UP 上漲測試"
+        assert trend_by_code["DN1"][0] == "DN1"
+        assert trend_by_code["FLAT"][0] == "FLAT"
+        assert trend_by_code["NEW"][3:] == ["", "", "", "資料不足"]
+        assert trend_by_code["B25"][3:] == ["115.50", "均線上", "往上", "偏多"]
+        assert trend_by_code["FLAT"][4:6] == ["貼近均線", "持平"]
+        assert trend_by_code["EQ"][4:6] == ["貼近均線", "往上"]
+        assert trend_by_code["EQD"][4:6] == ["貼近均線", "往下"]
+        assert trend_by_code["TAIEX"][1] == "2026-12-31" and trend_by_code["TAIEX"][6] == "偏多"
+        assert Decimal(trend_by_code["UP"][3]) == average(trend_cases["UP"][-20:])
+        for code, signal in {"UP":"偏多", "DN1":"偏空", "NEW":"資料不足", "B25":"偏多", "MIX":"整理", "MIXUP":"整理", "EQ":"整理", "EQD":"整理", "LAG5":"偏多"}.items():
+            tile_sql = sql_queries["trend_tile"].replace("${code:sqlstring}", "'" + code + "'")
+            assert "$" not in tile_sql
+            assert query_rows(tile_sql) == [[signal]]
+        assert query_rows(sql_queries["trend_tile"].replace("${code:sqlstring}", "'UNKNOWN'")) == []
     finally:
         if started:
             subprocess.run([pg_ctl, "-D", str(datadir), "-m", "immediate", "-w", "stop"], check=True, capture_output=True, text=True)

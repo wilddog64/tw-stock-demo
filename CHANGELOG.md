@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.0.8 (unreleased)
+## v0.0.9 (unreleased)
+
+- MA20 trend signal (均線趨勢): price above a rising MA20 = 偏多, below a falling MA20 = 偏空; a table for all stocks and TAIEX, and a tile for the selected stock.
+- TAIEX parsers keep a month's good rows when TWSE sends one unreadable row or an empty data list; a month in which no row has a readable date is still reported in the backfill log.
+
+## v0.0.8 (2026-12-02)
 
 - TAIEX (加權指數) K-line in index points and market turnover in 億元 above the stock panels; the stock K-line title shows the selected code; 10 stocks by default (adds 2308, 3711, 2303, 2881, 2412).
 

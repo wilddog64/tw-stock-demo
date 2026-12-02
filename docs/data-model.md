@@ -63,6 +63,8 @@ bare code before then. Postgres panels quote the selected value with `${code:sql
 | Last price | stat | Instant query: newest `tw_stock_last_price` sample per code within the last 3 days, merged across poller pods; shown in NT$ |
 | Change percent | stat | Instant query: newest `tw_stock_change_percent` sample per code within the last 3 days, merged across poller pods; green below 0, red above 0, neutral text colour at exactly 0 (unchanged) |
 | Market open | stat | `tw_stock_market_open` (Open / Closed) |
+| 均線趨勢 (MA20) | table | All stored stock bars plus TAIEX (first); compares close with the unrounded 20-bar average and compares MA20 with 5 trading days earlier. Signals need 25 bars: 偏多 above a rising MA20, 偏空 below a falling MA20, otherwise 整理; fewer bars show 資料不足. A code removed from `STOCKDEMO_TICKERS` keeps a stale row, visible by its Date. |
+| 均線趨勢 ${code:text} | stat | Selected stock MA20 signal using the same 25-bar rule. |
 
 Institutional net flows start with the first daily run; the backfill loads prices only.
 
