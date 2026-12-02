@@ -55,7 +55,7 @@ bare code before then. Postgres panels quote the selected value with `${code:sql
 | Volume | bars below K-line | `daily_bar`; red on up days, green on down days, with flat days counted as up; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
 | Low | annotation | Vertical line on the K-line at the lowest low in the visible range; hover text `Low <price>` |
 | Institutional net flows | time series (bars) | `inst_flow`: foreign, trust, dealer; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
-| Valuation | table | Latest `valuation` row for every code, labelled `code name` from `ticker` (as the picker), date only, independent of the picker |
+| Valuation | table | Latest `valuation` row for every code, labelled `code name` from `ticker` (as the picker), date only, independent of the picker; headers Code, Date, P/E, Dividend yield (shown in %), P/B |
 | Last price | stat | Instant query: newest `tw_stock_last_price` sample per code within the last 3 days, merged across poller pods; shown in NT$ |
 | Change percent | stat | Instant query: newest `tw_stock_change_percent` sample per code within the last 3 days, merged across poller pods; green below 0, red above 0, neutral text colour at exactly 0 (unchanged) |
 | Market open | stat | `tw_stock_market_open` (Open / Closed) |

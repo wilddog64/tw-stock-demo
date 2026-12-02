@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.0.6 (unreleased)
+## v0.0.7 (unreleased)
+
+- Valuation headers read Code, Date, P/E, Dividend yield, P/B; dividend yield shown in %.
+
+## v0.0.6 (2026-12-01)
 
 - Daily Job makes one attempt; Valuation shows `code name` and plain dates; Last price and the K-line axis in NT$; flows panel says when its data starts; upgrade note: deleting the old dashboard ConfigMap is required.
 - `make lint` requires pyflakes; `make test-all` runs every gate with promtool and Postgres required; MA20/MA60 tested on full windows.
