@@ -9,7 +9,7 @@ Prometheus (kube-prometheus-stack).
 - **Live quotes:** a poller reads delayed quotes from the TWSE MIS endpoint during Taipei trading hours and serves them
   as Prometheus metrics.
 - **Dashboard:** K-line with red-up / green-down candles and MA5/MA10/MA20/MA60, a volume pane, a low-point marker,
-  institutional flows, valuation and live price tiles, switchable by stock code.
+  institutional flows, valuation and live price tiles, plus an MA20 trend signal (均線趨勢) table and tile, switchable by stock code.
 
 Data is delayed and for demonstration only. It is not investment advice.
 

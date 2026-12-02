@@ -671,6 +671,222 @@
       "w": 24,
       "h": 4
     }
+  },
+  {
+    "id": 10,
+    "title": "均線趨勢 (MA20)",
+    "description": "Rule of thumb on the 20-day moving average (月線): price above a rising MA20 = 偏多 (may rise); price below a falling MA20 = 偏空 (may fall); anything else = 整理. MA20 direction compares today's MA20 with 5 trading days earlier; a signal needs 25 bars. Demo, not investment advice.",
+    "type": "table",
+    "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "tw-stock-pg"
+    },
+    "targets": [
+      {
+        "rawQuery": true,
+        "format": "table",
+        "rawSql": "WITH b AS (SELECT code, trade_date, close FROM daily_bar UNION ALL SELECT code, trade_date, close FROM index_bar), m AS (SELECT code, trade_date, close, avg(close) OVER (PARTITION BY code ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (PARTITION BY code ORDER BY trade_date) AS n FROM b), s AS (SELECT code, trade_date, close, ma20, n, lag(ma20, 5) OVER (PARTITION BY code ORDER BY trade_date) AS ma20_prev, row_number() OVER (PARTITION BY code ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN s.code = 'TAIEX' THEN 'TAIEX 加權指數' ELSE s.code || CASE WHEN t.name IS NOT NULL AND t.name <> s.code THEN ' ' || t.name ELSE '' END END AS code, to_char(s.trade_date, 'YYYY-MM-DD') AS trade_date, s.close, CASE WHEN s.n >= 25 THEN round(s.ma20, 2) END AS ma20, CASE WHEN s.n < 25 THEN NULL WHEN s.close > s.ma20 THEN '均線上' WHEN s.close < s.ma20 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN s.n < 25 THEN NULL WHEN s.ma20 > s.ma20_prev THEN '往上' WHEN s.ma20 < s.ma20_prev THEN '往下' ELSE '持平' END AS ma20_direction, CASE WHEN s.n < 25 THEN '資料不足' WHEN s.close > s.ma20 AND s.ma20 > s.ma20_prev THEN '偏多' WHEN s.close < s.ma20 AND s.ma20 < s.ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s LEFT JOIN ticker t ON t.code = s.code WHERE s.latest = 1 ORDER BY (s.code <> 'TAIEX'), s.code"
+      }
+    ],
+    "fieldConfig": {
+      "defaults": {},
+      "overrides": [
+        {
+          "matcher": {
+            "id": "byName",
+            "options": "code"
+          },
+          "properties": [
+            {
+              "id": "displayName",
+              "value": "Code"
+            }
+          ]
+        },
+        {
+          "matcher": {
+            "id": "byName",
+            "options": "trade_date"
+          },
+          "properties": [
+            {
+              "id": "displayName",
+              "value": "Date"
+            }
+          ]
+        },
+        {
+          "matcher": {
+            "id": "byName",
+            "options": "close"
+          },
+          "properties": [
+            {
+              "id": "displayName",
+              "value": "Close"
+            },
+            {
+              "id": "decimals",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "matcher": {
+            "id": "byName",
+            "options": "ma20"
+          },
+          "properties": [
+            {
+              "id": "displayName",
+              "value": "MA20"
+            },
+            {
+              "id": "decimals",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "matcher": {
+            "id": "byName",
+            "options": "position"
+          },
+          "properties": [
+            {
+              "id": "displayName",
+              "value": "Price vs MA20"
+            }
+          ]
+        },
+        {
+          "matcher": {
+            "id": "byName",
+            "options": "ma20_direction"
+          },
+          "properties": [
+            {
+              "id": "displayName",
+              "value": "MA20 direction"
+            }
+          ]
+        },
+        {
+          "matcher": {
+            "id": "byName",
+            "options": "signal"
+          },
+          "properties": [
+            {
+              "id": "displayName",
+              "value": "Signal"
+            },
+            {
+              "id": "custom.cellOptions",
+              "value": {
+                "type": "color-background"
+              }
+            },
+            {
+              "id": "mappings",
+              "value": [
+                {
+                  "type": "value",
+                  "options": {
+                    "偏多": {
+                      "color": "red",
+                      "index": 0
+                    },
+                    "偏空": {
+                      "color": "green",
+                      "index": 1
+                    },
+                    "整理": {
+                      "color": "gray",
+                      "index": 2
+                    },
+                    "資料不足": {
+                      "color": "transparent",
+                      "index": 3
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "gridPos": {
+      "x": 0,
+      "y": 33,
+      "w": 24,
+      "h": 13
+    }
+  },
+  {
+    "id": 11,
+    "title": "均線趨勢 ${code:text}",
+    "description": "The selected stock's MA20 signal: 偏多 = price above a rising MA20, 偏空 = price below a falling MA20, otherwise 整理; needs 25 bars. Demo, not investment advice.",
+    "type": "stat",
+    "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "tw-stock-pg"
+    },
+    "targets": [
+      {
+        "rawQuery": true,
+        "format": "table",
+        "rawSql": "WITH m AS (SELECT trade_date, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}), s AS (SELECT close, ma20, n, lag(ma20, 5) OVER (ORDER BY trade_date) AS ma20_prev, row_number() OVER (ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN n < 25 THEN '資料不足' WHEN close > ma20 AND ma20 > ma20_prev THEN '偏多' WHEN close < ma20 AND ma20 < ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s WHERE latest = 1"
+      }
+    ],
+    "fieldConfig": {
+      "defaults": {
+        "mappings": [
+          {
+            "type": "value",
+            "options": {
+              "偏多": {
+                "color": "red",
+                "index": 0
+              },
+              "偏空": {
+                "color": "green",
+                "index": 1
+              },
+              "整理": {
+                "color": "gray",
+                "index": 2
+              },
+              "資料不足": {
+                "color": "transparent",
+                "index": 3
+              }
+            }
+          }
+        ]
+      },
+      "overrides": []
+    },
+    "options": {
+      "reduceOptions": {
+        "values": false,
+        "calcs": [
+          "lastNotNull"
+        ],
+        "fields": "/^signal$/"
+      },
+      "textMode": "value",
+      "colorMode": "background",
+      "graphMode": "none",
+      "justifyMode": "center"
+    },
+    "gridPos": {
+      "x": 8,
+      "y": 30,
+      "w": 16,
+      "h": 3
+    }
   }
 ],
   "uid": "tw-stock-demo",
