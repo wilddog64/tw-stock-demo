@@ -8,6 +8,16 @@ PANEL_2_SQL = "SELECT trade_date AS time, foreign_net, trust_net, dealer_net FRO
 PANEL_3_SQL = "SELECT DISTINCT ON (v.code) v.code || CASE WHEN t.name IS NOT NULL AND t.name <> v.code THEN ' ' || t.name ELSE '' END AS code, to_char(v.trade_date, 'YYYY-MM-DD') AS trade_date, v.pe, v.dividend_yield, v.pb FROM valuation v LEFT JOIN ticker t ON t.code = v.code ORDER BY v.code, v.trade_date DESC"
 PANEL_FLOWS_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Flows start with the first daily run; the backfill loads prices only."
 UNCHANGED_MAPPING = [{"type": "value", "options": {"0": {"color": "text", "index": 0}}}]
+VALUATION_FIELD_CONFIG = {
+    "defaults": {},
+    "overrides": [
+        {"matcher": {"id": "byName", "options": "code"}, "properties": [{"id": "displayName", "value": "Code"}]},
+        {"matcher": {"id": "byName", "options": "trade_date"}, "properties": [{"id": "displayName", "value": "Date"}]},
+        {"matcher": {"id": "byName", "options": "pe"}, "properties": [{"id": "displayName", "value": "P/E"}]},
+        {"matcher": {"id": "byName", "options": "dividend_yield"}, "properties": [{"id": "displayName", "value": "Dividend yield"}, {"id": "unit", "value": "percent"}, {"id": "decimals", "value": 2}]},
+        {"matcher": {"id": "byName", "options": "pb"}, "properties": [{"id": "displayName", "value": "P/B"}]},
+    ],
+}
 
 
 def live_tile_problems(dashboard) -> list[str]:
@@ -255,7 +265,8 @@ def test_dashboard_v005_polish():
     assert panels[4]["fieldConfig"]["defaults"]["unit"] == "currency:financial:NT$"
     assert panels[1]["fieldConfig"]["defaults"] == {"unit": "currency:financial:NT$", "decimals": 2}
     assert "unit" not in panels[6]["fieldConfig"]["defaults"]
-    assert "fieldConfig" not in panels[3]
+    assert panels[3]["fieldConfig"] == VALUATION_FIELD_CONFIG
+    assert "transformations" not in panels[3] and "options" not in panels[3]
     for panel_id in (1, 7):
         assert panels[panel_id]["description"] == PANEL_TAIPEI_DESCRIPTION
     assert panels[2]["description"] == PANEL_FLOWS_DESCRIPTION
