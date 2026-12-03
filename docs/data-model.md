@@ -47,17 +47,17 @@ header only.
 ## Dashboard (`dashboards/tw-stock-demo.json`)
 
 Dashboard uid is `tw-stock-demo`, with a default range of the last 6 months, timezone `Asia/Taipei` (the time picker shows it as CST, which here means Taipei time, UTC+8; the dashboard and the time-axis panels say so in their descriptions), and a shared
-crosshair. Variable `code` uses `SELECT code || CASE WHEN name <> code THEN ' ' || name ELSE '' END AS __text, code AS
+crosshair (not shared by the six ECharts plugin panels). Variable `code` uses `SELECT code || CASE WHEN name <> code THEN ' ' || name ELSE '' END AS __text, code AS
 __value FROM ticker ORDER BY code`; it shows a code with its Chinese name after the daily job writes names, and the
 bare code before then. Postgres panels quote the selected value with `${code:sqlstring}`.
 
 | Panel | Type | Source |
 |---|---|---|
-| TAIEX 加權指數 | candlestick | `index_bar`; index points, MA5/10/20/60, independent of picker |
-| TAIEX turnover (億元) | bars | `index_bar`; market turnover in 100 million NT$, can lag the index bar by one daily run |
-| K-line | candlestick | `daily_bar`; title shows the selected code; Taiwan colors (red up, green down) and MA5, MA10, MA20, MA60 lines from window averages over `close`; each MA line starts once its window is full (MA60 from the 60th stored bar) |
-| Volume | bars below K-line | `daily_bar`; red on up days, green on down days, with flat days counted as up; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
-| Low | annotation | Vertical line on the K-line at the lowest low in the visible range; hover text `Low <price>` |
+| TAIEX 加權指數 | Business Charts / ECharts | `index_bar`; index points, MA5/10/20/60, independent of picker |
+| TAIEX turnover (億元) | Business Charts / ECharts bars | `index_bar`; market turnover in 100 million NT$, can lag the index bar by one daily run |
+| K-line | Business Charts / ECharts | `daily_bar`; title shows the selected code; Taiwan colors (red up, green down) and MA5, MA10, MA20, MA60 lines from window averages over `close`; each MA line starts once its window is full (MA60 from the 60th stored bar) |
+| Volume | Business Charts / ECharts bars | `daily_bar`; red on up days, green on down days, with flat days counted as up; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
+| Period high/low | K-line markers | The K-line script marks the earliest period high and low in the visible range. |
 | Institutional net flows | time series (bars) | `inst_flow`: foreign, trust, dealer; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
 | Valuation | table | Latest `valuation` row for every code, labelled `code name` from `ticker` (as the picker), date only, independent of the picker; headers Code, Date, P/E, Dividend yield (shown in %), P/B |
 | Last price | stat | Instant query: newest `tw_stock_last_price` sample per code within the last 3 days, merged across poller pods; shown in NT$ |

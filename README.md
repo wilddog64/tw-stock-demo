@@ -3,7 +3,7 @@
 A small Taiwan stock analysis demo for Grafana. It is built to run on a Kubernetes cluster that already has Grafana and
 Prometheus (kube-prometheus-stack).
 
-- **Dashboards:** the main stock dashboard includes TAIEX K-line in index points and market turnover in 億元; a TAIEX-only dashboard adds a faster MA5 trend signal for external sharing.
+- **Dashboards:** K-line and volume use a trading-day axis (Business Charts plugin, installed on the hub Grafana by k3d-manager); the main stock dashboard includes TAIEX K-line in index points and market turnover in 億元; a TAIEX-only dashboard adds a faster MA5 trend signal for external sharing.
 - **Daily data:** end-of-day prices (OHLCV), valuation (P/E, dividend yield, P/B) and institutional net flows from TWSE
   and TPEx open data, loaded into PostgreSQL by a CronJob after both exchanges publish.
 - **Live quotes:** a poller reads delayed quotes from the TWSE MIS endpoint during Taipei trading hours and serves them

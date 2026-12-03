@@ -27,7 +27,7 @@
       "id": 1,
       "title": "K-line ${code:text}",
       "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
-      "type": "candlestick",
+      "type": "volkovlabs-echarts-panel",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "tw-stock-pg"
@@ -36,7 +36,7 @@
         {
           "rawQuery": true,
           "format": "table",
-          "rawSql": "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time",
+          "rawSql": "WITH bars AS (SELECT trade_date, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT to_char(bars.trade_date, 'YYYY-MM-DD') AS trade_date, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars WHERE $__timeFilter(bars.trade_date) ORDER BY bars.trade_date",
           "datasource": {
             "type": "grafana-postgresql-datasource",
             "uid": "tw-stock-pg"
@@ -51,128 +51,20 @@
         "h": 9
       },
       "options": {
-        "mode": "candles",
-        "candleStyle": "candles",
-        "colorStrategy": "open-close",
-        "colors": {
-          "up": "red",
-          "down": "green",
-          "flat": "gray"
-        },
-        "includeAllFields": true,
-        "fields": {
-          "open": "open",
-          "high": "high",
-          "low": "low",
-          "close": "close"
-        }
+        "renderer": "canvas",
+        "editorMode": "code",
+        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst opens = col('open');\nconst closes = col('close');\nconst lows = col('low');\nconst highs = col('high');\nconst movingAverages = [['ma5', '#f2cc0c'], ['ma10', '#8ab8ff'], ['ma20', '#ca95e5'], ['ma60', '#ff9830']];\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$2/$3').replace(/^/, date.slice(2, 4) + '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst mark = (values, direction, color, label) => {\n  let chosen = -1;\n  values.forEach((value, index) => {\n    if (value == null) return;\n    if (chosen < 0 || (direction === 'min' ? Number(value) < Number(values[chosen]) : Number(value) > Number(values[chosen]))) chosen = index;\n  });\n  if (chosen < 0) return [];\n  const value = Number(values[chosen]);\n  const d = String(dates[chosen]);\n  const align = chosen > dates.length * 0.85 ? 'right' : chosen < dates.length * 0.15 ? 'left' : 'center';\n  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: 'arrow', symbolRotate: direction === 'max' ? 180 : 0, symbolOffset: direction === 'max' ? [0, -8] : [0, 8], symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, position: direction === 'max' ? 'top' : 'bottom', distance: 8, align } }];\n};\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'cross' }, valueFormatter: (value) => number(value) },\n  legend: { data: movingAverages.map(([name]) => name), bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, boundaryGap: true, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { scale: true, boundaryGap: ['10%', '10%'], axisLabel: { color: '#ccccdc', formatter: (value) => number(value) }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series: [\n    { name: 'K', type: 'candlestick', data: dates.map((_, index) => [opens[index], closes[index], lows[index], highs[index]]), itemStyle: { color: '#f2495c', color0: '#73bf69', borderColor: '#f2495c', borderColor0: '#73bf69' }, markPoint: { data: [...mark(lows, 'min', '#73bf69', '最低'), ...mark(highs, 'max', '#f2495c', '最高')] } },\n    ...movingAverages.map(([name, color]) => ({ name, type: 'line', data: col(name), showSymbol: false, lineStyle: { width: 1, color }, itemStyle: { color } })),\n  ],\n};"
       },
       "fieldConfig": {
-        "defaults": {
-          "unit": "currency:financial:NT$",
-          "decimals": 2
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ma5"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#f2cc0c"
-                }
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 1
-              },
-              {
-                "id": "custom.showPoints",
-                "value": "never"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ma10"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#8ab8ff"
-                }
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 1
-              },
-              {
-                "id": "custom.showPoints",
-                "value": "never"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ma20"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#ca95e5"
-                }
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 1
-              },
-              {
-                "id": "custom.showPoints",
-                "value": "never"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "ma60"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#ff9830"
-                }
-              },
-              {
-                "id": "custom.lineWidth",
-                "value": 1
-              },
-              {
-                "id": "custom.showPoints",
-                "value": "never"
-              }
-            ]
-          }
-        ]
+        "defaults": {},
+        "overrides": []
       }
     },
     {
       "id": 7,
       "title": "Volume",
       "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
-      "type": "timeseries",
+      "type": "volkovlabs-echarts-panel",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "tw-stock-pg"
@@ -181,7 +73,7 @@
         {
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT trade_date AS time, CASE WHEN close >= open THEN volume END AS up_volume, CASE WHEN close < open THEN volume END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} ORDER BY trade_date",
+          "rawSql": "SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN volume END AS up_volume, CASE WHEN close < open THEN volume END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY daily_bar.trade_date",
           "datasource": {
             "type": "grafana-postgresql-datasource",
             "uid": "tw-stock-pg"
@@ -190,51 +82,19 @@
         }
       ],
       "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 80
-          },
-          "unit": "locale"
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "up_volume"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "down_volume"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "green"
-                }
-              }
-            ]
-          }
-        ]
+        "defaults": {},
+        "overrides": []
       },
       "gridPos": {
         "x": 0,
         "y": 21,
         "w": 16,
         "h": 4
+      },
+      "options": {
+        "renderer": "canvas",
+        "editorMode": "code",
+        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst names = s.fields.map((field) => field.name).filter((name) => name !== 'trade_date');\nconst series = names.map((name) => ({ name, type: 'bar', stack: 'total', data: col(name), itemStyle: { color: name.startsWith('up_') ? '#f2495c' : '#73bf69' } }));\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.slice(2, 4) + date.slice(4).replace(/-/g, '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 });\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: number },\n  legend: { bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { type: 'value', splitNumber: 2, axisLabel: { color: '#ccccdc', formatter: number }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series,\n};"
       }
     },
     {
@@ -471,7 +331,17 @@
               }
             ]
           },
-          "mappings": [{"type": "value", "options": {"0": {"color": "text", "index": 0}}}]
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "color": "text",
+                  "index": 0
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -532,450 +402,308 @@
         },
         "overrides": []
       }
-    }
-  ,
-  {
-    "id": 8,
-    "title": "TAIEX 加權指數",
-    "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$; the code picker does not change it.",
-    "type": "candlestick",
-    "datasource": {
-      "type": "grafana-postgresql-datasource",
-      "uid": "tw-stock-pg"
     },
-    "targets": [
-      {
-        "rawQuery": true,
-        "format": "table",
-        "rawSql": "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM index_bar WHERE code = 'TAIEX') SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time",
+    {
+      "id": 8,
+      "title": "TAIEX 加權指數",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$; the code picker does not change it.",
+      "type": "volkovlabs-echarts-panel",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH bars AS (SELECT trade_date, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM index_bar WHERE code = 'TAIEX') SELECT to_char(bars.trade_date, 'YYYY-MM-DD') AS trade_date, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars WHERE $__timeFilter(bars.trade_date) ORDER BY bars.trade_date",
           "datasource": {
             "type": "grafana-postgresql-datasource",
             "uid": "tw-stock-pg"
           },
           "refId": "A"
-      }
-    ],
-    "gridPos": {
-      "x": 0,
-      "y": 0,
-      "w": 24,
-      "h": 8
-    },
-    "options": {
-      "mode": "candles",
-      "candleStyle": "candles",
-      "colorStrategy": "open-close",
-      "colors": {
-        "up": "red",
-        "down": "green",
-        "flat": "gray"
-      },
-      "includeAllFields": true,
-      "fields": {
-        "open": "open",
-        "high": "high",
-        "low": "low",
-        "close": "close"
-      }
-    },
-    "fieldConfig": {
-      "defaults": {
-        "unit": "locale",
-        "decimals": 2
-      },
-      "overrides": [
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "ma5"
-          },
-          "properties": [
-            {
-              "id": "color",
-              "value": {
-                "mode": "fixed",
-                "fixedColor": "#f2cc0c"
-              }
-            },
-            {
-              "id": "custom.lineWidth",
-              "value": 1
-            },
-            {
-              "id": "custom.showPoints",
-              "value": "never"
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "ma10"
-          },
-          "properties": [
-            {
-              "id": "color",
-              "value": {
-                "mode": "fixed",
-                "fixedColor": "#8ab8ff"
-              }
-            },
-            {
-              "id": "custom.lineWidth",
-              "value": 1
-            },
-            {
-              "id": "custom.showPoints",
-              "value": "never"
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "ma20"
-          },
-          "properties": [
-            {
-              "id": "color",
-              "value": {
-                "mode": "fixed",
-                "fixedColor": "#ca95e5"
-              }
-            },
-            {
-              "id": "custom.lineWidth",
-              "value": 1
-            },
-            {
-              "id": "custom.showPoints",
-              "value": "never"
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "ma60"
-          },
-          "properties": [
-            {
-              "id": "color",
-              "value": {
-                "mode": "fixed",
-                "fixedColor": "#ff9830"
-              }
-            },
-            {
-              "id": "custom.lineWidth",
-              "value": 1
-            },
-            {
-              "id": "custom.showPoints",
-              "value": "never"
-            }
-          ]
         }
-      ]
-    }
-  },
-  {
-    "id": 9,
-    "title": "TAIEX turnover (億元)",
-    "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Market turnover in 億元 (100 million NT$); red on up days, green on down days.",
-    "type": "timeseries",
-    "datasource": {
-      "type": "grafana-postgresql-datasource",
-      "uid": "tw-stock-pg"
-    },
-    "targets": [
-      {
-        "rawQuery": true,
-        "format": "table",
-        "rawSql": "SELECT trade_date AS time, CASE WHEN close >= open THEN value / 100000000.0 END AS up_value, CASE WHEN close < open THEN value / 100000000.0 END AS down_value FROM index_bar WHERE code = 'TAIEX' ORDER BY trade_date",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "tw-stock-pg"
-          },
-          "refId": "A"
-      }
-    ],
-    "fieldConfig": {
-      "defaults": {
-        "custom": {
-          "drawStyle": "bars",
-          "fillOpacity": 80
-        },
-        "unit": "locale",
-        "decimals": 0
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
       },
-      "overrides": [
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "up_value"
-          },
-          "properties": [
-            {
-              "id": "color",
-              "value": {
-                "mode": "fixed",
-                "fixedColor": "red"
-              }
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "down_value"
-          },
-          "properties": [
-            {
-              "id": "color",
-              "value": {
-                "mode": "fixed",
-                "fixedColor": "green"
-              }
-            }
-          ]
-        }
-      ]
+      "options": {
+        "renderer": "canvas",
+        "editorMode": "code",
+        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst opens = col('open');\nconst closes = col('close');\nconst lows = col('low');\nconst highs = col('high');\nconst movingAverages = [['ma5', '#f2cc0c'], ['ma10', '#8ab8ff'], ['ma20', '#ca95e5'], ['ma60', '#ff9830']];\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$2/$3').replace(/^/, date.slice(2, 4) + '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst mark = (values, direction, color, label) => {\n  let chosen = -1;\n  values.forEach((value, index) => {\n    if (value == null) return;\n    if (chosen < 0 || (direction === 'min' ? Number(value) < Number(values[chosen]) : Number(value) > Number(values[chosen]))) chosen = index;\n  });\n  if (chosen < 0) return [];\n  const value = Number(values[chosen]);\n  const d = String(dates[chosen]);\n  const align = chosen > dates.length * 0.85 ? 'right' : chosen < dates.length * 0.15 ? 'left' : 'center';\n  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: 'arrow', symbolRotate: direction === 'max' ? 180 : 0, symbolOffset: direction === 'max' ? [0, -8] : [0, 8], symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, position: direction === 'max' ? 'top' : 'bottom', distance: 8, align } }];\n};\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'cross' }, valueFormatter: (value) => number(value) },\n  legend: { data: movingAverages.map(([name]) => name), bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, boundaryGap: true, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { scale: true, boundaryGap: ['10%', '10%'], axisLabel: { color: '#ccccdc', formatter: (value) => number(value) }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series: [\n    { name: 'K', type: 'candlestick', data: dates.map((_, index) => [opens[index], closes[index], lows[index], highs[index]]), itemStyle: { color: '#f2495c', color0: '#73bf69', borderColor: '#f2495c', borderColor0: '#73bf69' }, markPoint: { data: [...mark(lows, 'min', '#73bf69', '最低'), ...mark(highs, 'max', '#f2495c', '最高')] } },\n    ...movingAverages.map(([name, color]) => ({ name, type: 'line', data: col(name), showSymbol: false, lineStyle: { width: 1, color }, itemStyle: { color } })),\n  ],\n};"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
     },
-    "gridPos": {
-      "x": 0,
-      "y": 8,
-      "w": 24,
-      "h": 4
-    }
-  },
-  {
-    "id": 10,
-    "title": "均線趨勢 (MA20)",
-    "description": "Rule of thumb on the 20-day moving average (月線): price above a rising MA20 = 偏多 (may rise); price below a falling MA20 = 偏空 (may fall); anything else = 整理. MA20 direction compares today's MA20 with 5 trading days earlier; a signal needs 25 bars. Demo, not investment advice.",
-    "type": "table",
-    "datasource": {
-      "type": "grafana-postgresql-datasource",
-      "uid": "tw-stock-pg"
-    },
-    "targets": [
-      {
-        "rawQuery": true,
-        "format": "table",
-        "rawSql": "WITH b AS (SELECT code, trade_date, close FROM daily_bar WHERE code <> 'TAIEX' UNION ALL SELECT code, trade_date, close FROM index_bar WHERE code = 'TAIEX'), m AS (SELECT code, trade_date, close, avg(close) OVER (PARTITION BY code ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (PARTITION BY code ORDER BY trade_date) AS n FROM b), s AS (SELECT code, trade_date, close, ma20, n, lag(ma20, 5) OVER (PARTITION BY code ORDER BY trade_date) AS ma20_prev, row_number() OVER (PARTITION BY code ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN s.code = 'TAIEX' THEN 'TAIEX 加權指數' ELSE s.code || CASE WHEN t.name IS NOT NULL AND t.name <> s.code THEN ' ' || t.name ELSE '' END END AS code, to_char(s.trade_date, 'YYYY-MM-DD') AS trade_date, s.close, CASE WHEN s.n >= 25 THEN round(s.ma20, 2) END AS ma20, CASE WHEN s.n < 25 THEN NULL WHEN s.close > s.ma20 THEN '均線上' WHEN s.close < s.ma20 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN s.n < 25 THEN NULL WHEN s.ma20 > s.ma20_prev THEN '往上' WHEN s.ma20 < s.ma20_prev THEN '往下' ELSE '持平' END AS ma20_direction, CASE WHEN s.n < 25 THEN '資料不足' WHEN s.close > s.ma20 AND s.ma20 > s.ma20_prev THEN '偏多' WHEN s.close < s.ma20 AND s.ma20 < s.ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s LEFT JOIN ticker t ON t.code = s.code WHERE s.latest = 1 ORDER BY (s.code <> 'TAIEX'), s.code",
+    {
+      "id": 9,
+      "title": "TAIEX turnover (億元)",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Market turnover in 億元 (100 million NT$); red on up days, green on down days.",
+      "type": "volkovlabs-echarts-panel",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN value / 100000000.0 END AS up_value, CASE WHEN close < open THEN value / 100000000.0 END AS down_value FROM index_bar WHERE code = 'TAIEX' AND $__timeFilter(trade_date) ORDER BY index_bar.trade_date",
           "datasource": {
             "type": "grafana-postgresql-datasource",
             "uid": "tw-stock-pg"
           },
           "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "renderer": "canvas",
+        "editorMode": "code",
+        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst names = s.fields.map((field) => field.name).filter((name) => name !== 'trade_date');\nconst series = names.map((name) => ({ name, type: 'bar', stack: 'total', data: col(name), itemStyle: { color: name.startsWith('up_') ? '#f2495c' : '#73bf69' } }));\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.slice(2, 4) + date.slice(4).replace(/-/g, '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 });\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: number },\n  legend: { bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { type: 'value', splitNumber: 2, axisLabel: { color: '#ccccdc', formatter: number }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series,\n};"
       }
-    ],
-    "fieldConfig": {
-      "defaults": {},
-      "overrides": [
+    },
+    {
+      "id": 10,
+      "title": "均線趨勢 (MA20)",
+      "description": "Rule of thumb on the 20-day moving average (月線): price above a rising MA20 = 偏多 (may rise); price below a falling MA20 = 偏空 (may fall); anything else = 整理. MA20 direction compares today's MA20 with 5 trading days earlier; a signal needs 25 bars. Demo, not investment advice.",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
         {
-          "matcher": {
-            "id": "byName",
-            "options": "code"
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH b AS (SELECT code, trade_date, close FROM daily_bar WHERE code <> 'TAIEX' UNION ALL SELECT code, trade_date, close FROM index_bar WHERE code = 'TAIEX'), m AS (SELECT code, trade_date, close, avg(close) OVER (PARTITION BY code ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (PARTITION BY code ORDER BY trade_date) AS n FROM b), s AS (SELECT code, trade_date, close, ma20, n, lag(ma20, 5) OVER (PARTITION BY code ORDER BY trade_date) AS ma20_prev, row_number() OVER (PARTITION BY code ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN s.code = 'TAIEX' THEN 'TAIEX 加權指數' ELSE s.code || CASE WHEN t.name IS NOT NULL AND t.name <> s.code THEN ' ' || t.name ELSE '' END END AS code, to_char(s.trade_date, 'YYYY-MM-DD') AS trade_date, s.close, CASE WHEN s.n >= 25 THEN round(s.ma20, 2) END AS ma20, CASE WHEN s.n < 25 THEN NULL WHEN s.close > s.ma20 THEN '均線上' WHEN s.close < s.ma20 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN s.n < 25 THEN NULL WHEN s.ma20 > s.ma20_prev THEN '往上' WHEN s.ma20 < s.ma20_prev THEN '往下' ELSE '持平' END AS ma20_direction, CASE WHEN s.n < 25 THEN '資料不足' WHEN s.close > s.ma20 AND s.ma20 > s.ma20_prev THEN '偏多' WHEN s.close < s.ma20 AND s.ma20 < s.ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s LEFT JOIN ticker t ON t.code = s.code WHERE s.latest = 1 ORDER BY (s.code <> 'TAIEX'), s.code",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "tw-stock-pg"
           },
-          "properties": [
-            {
-              "id": "displayName",
-              "value": "Code"
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "trade_date"
-          },
-          "properties": [
-            {
-              "id": "displayName",
-              "value": "Date"
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "close"
-          },
-          "properties": [
-            {
-              "id": "displayName",
-              "value": "Close"
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "code"
             },
-            {
-              "id": "decimals",
-              "value": 2
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "ma20"
-          },
-          "properties": [
-            {
-              "id": "displayName",
-              "value": "MA20"
-            },
-            {
-              "id": "decimals",
-              "value": 2
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "position"
-          },
-          "properties": [
-            {
-              "id": "displayName",
-              "value": "Price vs MA20"
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "ma20_direction"
-          },
-          "properties": [
-            {
-              "id": "displayName",
-              "value": "MA20 direction"
-            }
-          ]
-        },
-        {
-          "matcher": {
-            "id": "byName",
-            "options": "signal"
-          },
-          "properties": [
-            {
-              "id": "displayName",
-              "value": "Signal"
-            },
-            {
-              "id": "custom.cellOptions",
-              "value": {
-                "type": "color-background"
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Code"
               }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "trade_date"
             },
-            {
-              "id": "mappings",
-              "value": [
-                {
-                  "type": "value",
-                  "options": {
-                    "偏多": {
-                      "color": "red",
-                      "index": 0
-                    },
-                    "偏空": {
-                      "color": "green",
-                      "index": 1
-                    },
-                    "整理": {
-                      "color": "gray",
-                      "index": 2
-                    },
-                    "資料不足": {
-                      "color": "transparent",
-                      "index": 3
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Date"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "close"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Close"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma20"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "MA20"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "position"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Price vs MA20"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma20_direction"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "MA20 direction"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "signal"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Signal"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "偏多": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "偏空": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "整理": {
+                        "color": "gray",
+                        "index": 2
+                      },
+                      "資料不足": {
+                        "color": "transparent",
+                        "index": 3
+                      }
                     }
                   }
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    "gridPos": {
-      "x": 0,
-      "y": 33,
-      "w": 24,
-      "h": 13
-    }
-  },
-  {
-    "id": 11,
-    "title": "均線趨勢 ${code:text}",
-    "description": "The selected stock's MA20 signal: 偏多 = price above a rising MA20, 偏空 = price below a falling MA20, otherwise 整理; needs 25 bars. Demo, not investment advice.",
-    "type": "stat",
-    "datasource": {
-      "type": "grafana-postgresql-datasource",
-      "uid": "tw-stock-pg"
-    },
-    "targets": [
-      {
-        "rawQuery": true,
-        "format": "table",
-        "rawSql": "WITH m AS (SELECT trade_date, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}), s AS (SELECT close, ma20, n, lag(ma20, 5) OVER (ORDER BY trade_date) AS ma20_prev, row_number() OVER (ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN n < 25 THEN '資料不足' WHEN close > ma20 AND ma20 > ma20_prev THEN '偏多' WHEN close < ma20 AND ma20 < ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s WHERE latest = 1",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "tw-stock-pg"
-          },
-          "refId": "A"
-      }
-    ],
-    "fieldConfig": {
-      "defaults": {
-        "mappings": [
-          {
-            "type": "value",
-            "options": {
-              "偏多": {
-                "color": "red",
-                "index": 0
-              },
-              "偏空": {
-                "color": "green",
-                "index": 1
-              },
-              "整理": {
-                "color": "gray",
-                "index": 2
-              },
-              "資料不足": {
-                "color": "transparent",
-                "index": 3
+                ]
               }
-            }
+            ]
           }
         ]
       },
-      "overrides": []
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 13
+      }
     },
-    "options": {
-      "reduceOptions": {
-        "values": false,
-        "calcs": [
-          "lastNotNull"
-        ],
-        "fields": "/^signal$/"
+    {
+      "id": 11,
+      "title": "均線趨勢 ${code:text}",
+      "description": "The selected stock's MA20 signal: 偏多 = price above a rising MA20, 偏空 = price below a falling MA20, otherwise 整理; needs 25 bars. Demo, not investment advice.",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
       },
-      "textMode": "value",
-      "colorMode": "background",
-      "graphMode": "none",
-      "justifyMode": "center"
-    },
-    "gridPos": {
-      "x": 8,
-      "y": 30,
-      "w": 16,
-      "h": 3
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH m AS (SELECT trade_date, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}), s AS (SELECT close, ma20, n, lag(ma20, 5) OVER (ORDER BY trade_date) AS ma20_prev, row_number() OVER (ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN n < 25 THEN '資料不足' WHEN close > ma20 AND ma20 > ma20_prev THEN '偏多' WHEN close < ma20 AND ma20 < ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s WHERE latest = 1",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "tw-stock-pg"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "偏多": {
+                  "color": "red",
+                  "index": 0
+                },
+                "偏空": {
+                  "color": "green",
+                  "index": 1
+                },
+                "整理": {
+                  "color": "gray",
+                  "index": 2
+                },
+                "資料不足": {
+                  "color": "transparent",
+                  "index": 3
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^signal$/"
+        },
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 30,
+        "w": 16,
+        "h": 3
+      }
     }
-  }
-],
+  ],
   "uid": "tw-stock-demo",
   "time": {
     "from": "now-6M",
@@ -984,31 +712,6 @@
   "timezone": "Asia/Taipei",
   "graphTooltip": 1,
   "annotations": {
-    "list": [
-      {
-        "name": "Low",
-        "enable": true,
-        "iconColor": "blue",
-        "datasource": {
-          "type": "grafana-postgresql-datasource",
-          "uid": "tw-stock-pg"
-        },
-        "target": {
-          "rawQuery": true,
-          "format": "table",
-          "rawSql": "SELECT trade_date AS time, 'Low ' || low::text AS text FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY low, trade_date LIMIT 1",
-          "datasource": {
-            "type": "grafana-postgresql-datasource",
-            "uid": "tw-stock-pg"
-          }
-        },
-        "filter": {
-          "exclude": false,
-          "ids": [
-            1
-          ]
-        }
-      }
-    ]
+    "list": []
   }
 }

@@ -2,6 +2,7 @@ import csv
 import datetime
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -146,7 +147,6 @@ def test_dashboard_sql_against_postgres(tmp_path):
         "taiex": next(p for p in panels if p.get("id") == 8)["targets"][0]["rawSql"],
         "taiex_turnover": next(p for p in panels if p.get("id") == 9)["targets"][0]["rawSql"],
         "volume": next(p for p in panels if p.get("title") == "Volume")["targets"][0]["rawSql"],
-        "annotation": next(a for a in dashboard["annotations"]["list"] if a["name"] == "Low")["target"]["rawSql"],
         "picker": next(t for t in dashboard["templating"]["list"] if t["name"] == "code")["query"],
         "valuation": next(p for p in panels if p.get("title") == "Valuation")["targets"][0]["rawSql"],
         "trend": next(p for p in panels if p.get("id") == 10)["targets"][0]["rawSql"],
@@ -157,10 +157,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
     for name, query in sql_queries.items():
         if name != "trend_tile":
             query = query.replace("${code:sqlstring}", "'2330'")
-        query = query.replace(
-            "$__timeFilter(trade_date)",
-            "trade_date BETWEEN '2026-11-03T00:00:00Z' AND '2026-11-30T00:00:00Z'",
-        )
+        query = re.sub(r"\$__timeFilter\(([^)]+)\)", r"\1 BETWEEN '2026-10-01T00:00:00Z' AND '2026-11-30T00:00:00Z'", query)
         if name != "trend_tile":
             assert "$" not in query, f"unsubstituted Grafana variable or macro in {name} query"
         sql_queries[name] = query
@@ -186,7 +183,9 @@ def test_dashboard_sql_against_postgres(tmp_path):
             low = 95 if trade_date == "2026-11-06" else 100 + index
             values.append(("2330", trade_date, open_price, close + 2, low, close, 1000 + index, 10000 + index, 20 + index, "twse"))
         values.extend([
+            ("2330", "2026-09-30", 90, 91, 89, 90, 900, 9000, 9, "twse"),
             ("2330", "2026-10-20", 99, 101, 80, 100, 2000, 20000, 30, "twse"),
+            ("2330", "2026-12-01", 120, 121, 119, 120, 9000, 90000, 90, "twse"),
             ("2317", "2026-11-06", 50, 55, 50, 52, 3000, 30000, 40, "twse"),
         ])
         rows_sql = ",".join("(" + ",".join("'" + str(v).replace("'", "''") + "'" for v in row) + ")" for row in values)
@@ -194,7 +193,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + rows_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO ticker (code,name,market) VALUES " + ticker_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO valuation (code,trade_date,pe,dividend_yield,pb) VALUES ('2330','2026-11-27',22.0,1.0,8.0),('2330','2026-11-28',23.2,0.96,8.45),('2317','2026-11-28',13.8,3.15,1.62),('0050','2026-11-28',NULL,3.5,NULL)"], cwd=tmp_path, check=True, capture_output=True, text=True)
-        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','2026-11-03',100,112,99,110,1,800000000000,1,'twse'),('TAIEX','2026-11-04',110,111,99,100,1,500000000000,1,'twse'),('TAIEX','2026-11-05',100,101,99,100,1,300000000000,1,'twse'),('TAIEX','2026-11-06',100,106,99,105,NULL,NULL,NULL,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','2026-09-30',90,91,89,90,1,900000000000,1,'twse'),('TAIEX','2026-11-03',100,112,99,110,1,800000000000,1,'twse'),('TAIEX','2026-11-04',110,111,99,100,1,500000000000,1,'twse'),('TAIEX','2026-11-05',100,101,99,100,1,300000000000,1,'twse'),('TAIEX','2026-11-06',100,106,99,105,NULL,NULL,NULL,'twse'),('TAIEX','2026-12-01',120,121,119,120,1,1200000000000,1,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
 
         def query_rows(query):
             result = subprocess.run([*psql_args, "-At", "-F", "|", "-c", query], cwd=tmp_path, check=True, capture_output=True, text=True)
@@ -205,11 +204,13 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert all(len(row) == 9 for row in kline)
         by_date = {row[0]: row for row in kline}
         assert list(by_date) == sorted(by_date)
+        assert all("2026-10-01" <= date <= "2026-11-30" for date in by_date)
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries["kline"] + ") q")[0] == ["text"]
         ordered_kline = [by_date[date] for date in sorted(by_date)]
-        assert all(row[5] == "" for row in ordered_kline[:4])
-        assert Decimal(ordered_kline[4][5]) == (Decimal(100) + sum(map(Decimal, map(str, closes[:4])))) / Decimal(5)
-        assert all(row[6] == "" for row in ordered_kline[:9])
-        assert all(row[6] != "" for row in ordered_kline[9:])
+        assert all(row[5] == "" for row in ordered_kline[:3])
+        assert Decimal(ordered_kline[3][5]) == (Decimal(90) + Decimal(100) + sum(map(Decimal, map(str, closes[:3])))) / Decimal(5)
+        assert all(row[6] == "" for row in ordered_kline[:8])
+        assert all(row[6] != "" for row in ordered_kline[8:])
         assert all(row[7] == "" and row[8] == "" for row in ordered_kline)
         assert Decimal(by_date[dates[4]][5]) == sum(map(Decimal, map(str, closes[:5]))) / Decimal(5)
         assert Decimal(by_date[dates[5]][5]) == sum(map(Decimal, map(str, closes[1:6]))) / Decimal(5)
@@ -219,6 +220,8 @@ def test_dashboard_sql_against_postgres(tmp_path):
         volume = query_rows(sql_queries["volume"])
         assert len(volume) == 13
         volumes = {row[0]: row[1:] for row in volume}
+        assert all("2026-10-01" <= date <= "2026-11-30" for date in volumes)
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries["volume"] + ") q")[0] == ["text"]
         for index, trade_date in enumerate(dates):
             up, down = volumes[trade_date]
             if index == 2:
@@ -226,19 +229,20 @@ def test_dashboard_sql_against_postgres(tmp_path):
             else:
                 assert Decimal(up) == Decimal(1000 + index) and down == ""
 
-        annotation = query_rows(sql_queries["annotation"])
-        assert len(annotation) == 1
-        assert annotation[0][0] == "2026-11-06" and annotation[0][1].startswith("Low 95")
         assert query_rows(sql_queries["picker"]) == [["0050", "0050"], ["2330 台積電", "2330"]]
         assert query_rows(sql_queries["valuation"]) == [["0050", "2026-11-28", "", "3.5", ""], ["2317", "2026-11-28", "13.8", "3.15", "1.62"], ["2330 台積電", "2026-11-28", "23.2", "0.96", "8.45"]]
         assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries["valuation"] + ") q") == [["text"], ["text"], ["text"]]
 
         taiex = query_rows(sql_queries["taiex"])
         assert len(taiex) == 4 and all(len(row) == len(kline[0]) == 9 for row in taiex)
+        assert all('2026-10-01' <= row[0] <= '2026-11-30' for row in taiex)
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries['taiex'] + ") q")[0] == ['text']
         assert [row[0] for row in taiex] == sorted(row[0] for row in taiex)
         assert all(Decimal(row[4]) == Decimal(close) for row, close in zip(taiex, ("110", "100", "100", "105")))
         turnover = query_rows(sql_queries["taiex_turnover"])
         assert len(turnover) == 4
+        assert all('2026-10-01' <= row[0] <= '2026-11-30' for row in turnover)
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries['taiex_turnover'] + ") q")[0] == ['text']
         assert [row[0] for row in turnover] == sorted(row[0] for row in turnover)
         assert turnover[0][1] != "" and Decimal(turnover[0][1]) == Decimal("8000") and turnover[0][2] == ""
         assert turnover[1][1] == "" and Decimal(turnover[1][2]) == Decimal("5000")
@@ -267,6 +271,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         long_kline_sql = next(p for p in panels if p.get("id") == 1)["targets"][0]["rawSql"].replace(
             "${code:sqlstring}", "'2454'",
         )
+        long_kline_sql = re.sub(r"\$__timeFilter\(([^)]+)\)", r"\1 BETWEEN '2026-06-01T00:00:00Z' AND '2026-12-31T00:00:00Z'", long_kline_sql)
         assert "$" not in long_kline_sql
         long_kline = query_rows(long_kline_sql)
         assert len(long_kline) == 65
@@ -285,6 +290,27 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert_average(long_kline[60][8], average(long_closes[1:61]))
         assert_average(long_kline[19][6], average(long_closes[10:20]))
         assert_average(long_kline[19][5], average(long_closes[15:20]))
+
+        edge_dates = []
+        edge_date = datetime.date(2026, 2, 2)
+        while len(edge_dates) < 70:
+            if edge_date.weekday() < 5:
+                edge_dates.append(edge_date.isoformat())
+            edge_date += datetime.timedelta(days=1)
+        edge_closes = [200 + index for index in range(70)]
+        for table, code in (("daily_bar", "EDGE"), ("index_bar", "TAIEX")):
+            insert_rows = ",".join(
+                "('%s','%s',%s,%s,%s,%s,1,1,1,'test')" % (code, date, close, close + 1, close - 1, close)
+                for date, close in zip(edge_dates, edge_closes)
+            )
+            subprocess.run([*psql_args, "-c", f"INSERT INTO {table} (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + insert_rows], cwd=tmp_path, check=True, capture_output=True, text=True)
+            edge_query = next(p for p in panels if p.get("id") == (1 if table == "daily_bar" else 8))["targets"][0]["rawSql"]
+            edge_query = edge_query.replace("${code:sqlstring}", "'EDGE'")
+            edge_query = re.sub(r"\$__timeFilter\(([^)]+)\)", r"\1 BETWEEN '" + edge_dates[60] + r"' AND '" + edge_dates[69] + r"'", edge_query)
+            edge_rows = query_rows(edge_query)
+            assert len(edge_rows) == 10
+            assert edge_rows[0][0] == edge_dates[60]
+            assert Decimal(edge_rows[0][5]) == average(edge_closes[56:61])
 
         trend_cases = {
             "UP": [101 + i for i in range(30)],
