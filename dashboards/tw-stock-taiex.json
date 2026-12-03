@@ -1,0 +1,461 @@
+{
+  "uid": "tw-stock-taiex",
+  "title": "加權指數 TAIEX — delayed data for demonstration",
+  "description": "TAIEX daily K-line, turnover and an MA5 trend signal. Delayed data; demo, not investment advice.",
+  "time": {
+    "from": "now-6M",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "timezone": "Asia/Taipei",
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "tags": [
+    "tw-stock-demo"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "TAIEX 加權指數",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$.",
+      "type": "candlestick",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM index_bar WHERE code = 'TAIEX') SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "tw-stock-pg"
+          },
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "options": {
+        "mode": "candles",
+        "candleStyle": "candles",
+        "colorStrategy": "open-close",
+        "colors": {
+          "up": "red",
+          "down": "green",
+          "flat": "gray"
+        },
+        "includeAllFields": true,
+        "fields": {
+          "open": "open",
+          "high": "high",
+          "low": "low",
+          "close": "close"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma5"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#f2cc0c"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8ab8ff"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma20"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ca95e5"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma60"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ff9830"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "title": "TAIEX turnover (億元)",
+      "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Market turnover in 億元 (100 million NT$); red on up days, green on down days.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT trade_date AS time, CASE WHEN close >= open THEN value / 100000000.0 END AS up_value, CASE WHEN close < open THEN value / 100000000.0 END AS down_value FROM index_bar WHERE code = 'TAIEX' ORDER BY trade_date",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "tw-stock-pg"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80
+          },
+          "unit": "locale",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "up_value"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "down_value"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 4
+      }
+    },
+    {
+      "id": 3,
+      "title": "均線趨勢 MA5 (加權指數)",
+      "type": "stat",
+      "description": "MA5 signal: price vs its 5-day average, and that average vs the previous trading day. Faster than MA20, so it changes often. Demo, not investment advice.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH m AS (SELECT trade_date, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, row_number() OVER (ORDER BY trade_date) AS n FROM index_bar WHERE code = 'TAIEX'), s AS (SELECT trade_date, close, ma5, n, lag(ma5, 1) OVER (ORDER BY trade_date) AS ma5_prev FROM m) SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, close, CASE WHEN n >= 6 THEN round(ma5, 2) END AS ma5, CASE WHEN n < 6 THEN NULL WHEN close > ma5 THEN '均線上' WHEN close < ma5 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN n < 6 THEN NULL WHEN ma5 > ma5_prev THEN '往上' WHEN ma5 < ma5_prev THEN '往下' ELSE '持平' END AS ma5_direction, CASE WHEN n < 6 THEN '資料不足' WHEN close > ma5 AND ma5 > ma5_prev THEN '偏多' WHEN close < ma5 AND ma5 < ma5_prev THEN '偏空' ELSE '整理' END AS signal FROM s WHERE n = (SELECT max(n) FROM s) ORDER BY trade_date DESC LIMIT 1",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "tw-stock-pg"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "偏多": {
+                  "color": "red",
+                  "index": 0
+                },
+                "偏空": {
+                  "color": "green",
+                  "index": 1
+                },
+                "整理": {
+                  "color": "gray",
+                  "index": 2
+                },
+                "資料不足": {
+                  "color": "transparent",
+                  "index": 3
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^signal$/"
+        },
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 8,
+        "h": 11
+      }
+    },
+    {
+      "id": 4,
+      "title": "近10個交易日",
+      "type": "table",
+      "description": "The last 10 trading days of the MA5 signal, newest first. Demo, not investment advice.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH m AS (SELECT trade_date, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, row_number() OVER (ORDER BY trade_date) AS n FROM index_bar WHERE code = 'TAIEX'), s AS (SELECT trade_date, close, ma5, n, lag(ma5, 1) OVER (ORDER BY trade_date) AS ma5_prev FROM m) SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, close, CASE WHEN n >= 6 THEN round(ma5, 2) END AS ma5, CASE WHEN n < 6 THEN NULL WHEN close > ma5 THEN '均線上' WHEN close < ma5 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN n < 6 THEN NULL WHEN ma5 > ma5_prev THEN '往上' WHEN ma5 < ma5_prev THEN '往下' ELSE '持平' END AS ma5_direction, CASE WHEN n < 6 THEN '資料不足' WHEN close > ma5 AND ma5 > ma5_prev THEN '偏多' WHEN close < ma5 AND ma5 < ma5_prev THEN '偏空' ELSE '整理' END AS signal FROM s ORDER BY trade_date DESC LIMIT 10",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "tw-stock-pg"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "trade_date"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Date"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "close"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Close"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "unit",
+                "value": "locale"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma5"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "MA5"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "unit",
+                "value": "locale"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "position"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Price vs MA5"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ma5_direction"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "MA5 direction"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "signal"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Signal"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "偏多": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "偏空": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "整理": {
+                        "color": "gray",
+                        "index": 2
+                      },
+                      "資料不足": {
+                        "color": "transparent",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 16,
+        "h": 11
+      }
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.10 (unreleased)
+
+- Added a shareable TAIEX-only dashboard with MA5 signal and recent trading-day table; made PostgreSQL target data sources explicit for Grafana external sharing.
+
 ## v0.0.9 (unreleased)
 
 - K-line moving averages draw as plain lines (no dot on every trading day).
