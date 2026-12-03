@@ -193,7 +193,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + rows_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO ticker (code,name,market) VALUES " + ticker_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO valuation (code,trade_date,pe,dividend_yield,pb) VALUES ('2330','2026-11-27',22.0,1.0,8.0),('2330','2026-11-28',23.2,0.96,8.45),('2317','2026-11-28',13.8,3.15,1.62),('0050','2026-11-28',NULL,3.5,NULL)"], cwd=tmp_path, check=True, capture_output=True, text=True)
-        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','2026-11-03',100,112,99,110,1,800000000000,1,'twse'),('TAIEX','2026-11-04',110,111,99,100,1,500000000000,1,'twse'),('TAIEX','2026-11-05',100,101,99,100,1,300000000000,1,'twse'),('TAIEX','2026-11-06',100,106,99,105,NULL,NULL,NULL,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','2026-09-30',90,91,89,90,1,900000000000,1,'twse'),('TAIEX','2026-11-03',100,112,99,110,1,800000000000,1,'twse'),('TAIEX','2026-11-04',110,111,99,100,1,500000000000,1,'twse'),('TAIEX','2026-11-05',100,101,99,100,1,300000000000,1,'twse'),('TAIEX','2026-11-06',100,106,99,105,NULL,NULL,NULL,'twse'),('TAIEX','2026-12-01',120,121,119,120,1,1200000000000,1,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
 
         def query_rows(query):
             result = subprocess.run([*psql_args, "-At", "-F", "|", "-c", query], cwd=tmp_path, check=True, capture_output=True, text=True)
@@ -235,10 +235,14 @@ def test_dashboard_sql_against_postgres(tmp_path):
 
         taiex = query_rows(sql_queries["taiex"])
         assert len(taiex) == 4 and all(len(row) == len(kline[0]) == 9 for row in taiex)
+        assert all('2026-10-01' <= row[0] <= '2026-11-30' for row in taiex)
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries['taiex'] + ") q")[0] == ['text']
         assert [row[0] for row in taiex] == sorted(row[0] for row in taiex)
         assert all(Decimal(row[4]) == Decimal(close) for row, close in zip(taiex, ("110", "100", "100", "105")))
         turnover = query_rows(sql_queries["taiex_turnover"])
         assert len(turnover) == 4
+        assert all('2026-10-01' <= row[0] <= '2026-11-30' for row in turnover)
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries['taiex_turnover'] + ") q")[0] == ['text']
         assert [row[0] for row in turnover] == sorted(row[0] for row in turnover)
         assert turnover[0][1] != "" and Decimal(turnover[0][1]) == Decimal("8000") and turnover[0][2] == ""
         assert turnover[1][1] == "" and Decimal(turnover[1][2]) == Decimal("5000")
@@ -301,9 +305,10 @@ def test_dashboard_sql_against_postgres(tmp_path):
             )
             subprocess.run([*psql_args, "-c", f"INSERT INTO {table} (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + insert_rows], cwd=tmp_path, check=True, capture_output=True, text=True)
             edge_query = next(p for p in panels if p.get("id") == (1 if table == "daily_bar" else 8))["targets"][0]["rawSql"]
-            edge_query = edge_query.replace("${code:sqlstring}", "'EDGE'").replace("'TAIEX'", "'TAIEX'")
+            edge_query = edge_query.replace("${code:sqlstring}", "'EDGE'")
             edge_query = re.sub(r"\$__timeFilter\(([^)]+)\)", r"\1 BETWEEN '" + edge_dates[60] + r"' AND '" + edge_dates[69] + r"'", edge_query)
             edge_rows = query_rows(edge_query)
+            assert len(edge_rows) == 10
             assert edge_rows[0][0] == edge_dates[60]
             assert Decimal(edge_rows[0][5]) == average(edge_closes[56:61])
 

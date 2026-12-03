@@ -9,7 +9,7 @@ TREND_FIELD_CONFIG = {'defaults': {}, 'overrides': [{'matcher': {'id': 'byName',
 
 PANEL_TAIPEI_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
 DASHBOARD_TAIPEI_DESCRIPTION = "Delayed Taiwan stock data for demonstration. Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
-KLINE_V005_SQL = "WITH bars AS (SELECT trade_date AS time, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT time, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars ORDER BY time"
+KLINE_V011_SQL = "WITH bars AS (SELECT trade_date, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT to_char(bars.trade_date, 'YYYY-MM-DD') AS trade_date, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars WHERE $__timeFilter(bars.trade_date) ORDER BY bars.trade_date"
 PANEL_2_SQL = "SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code=${code:sqlstring} ORDER BY trade_date"
 PANEL_3_SQL = "SELECT DISTINCT ON (v.code) v.code || CASE WHEN t.name IS NOT NULL AND t.name <> v.code THEN ' ' || t.name ELSE '' END AS code, to_char(v.trade_date, 'YYYY-MM-DD') AS trade_date, v.pe, v.dividend_yield, v.pb FROM valuation v LEFT JOIN ticker t ON t.code = v.code ORDER BY v.code, v.trade_date DESC"
 PANEL_FLOWS_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Flows start with the first daily run; the backfill loads prices only."
@@ -261,6 +261,25 @@ def test_dashboard_v005_ma_and_unchanged():
     panels = {panel["id"]: panel for panel in d["panels"]}
     assert "ROWS BETWEEN 59 PRECEDING AND CURRENT ROW" in panels[1]["targets"][0]["rawSql"]
     assert panels[5]["fieldConfig"]["defaults"]["mappings"] == UNCHANGED_MAPPING
+
+def test_echarts_panel_sql_contracts():
+    main=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    shared=json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
+    panels={p["id"]:p for p in main["panels"]}
+    shared_panels={p["id"]:p for p in shared["panels"]}
+    taiex_sql=KLINE_V011_SQL.replace("daily_bar", "index_bar").replace("${code:sqlstring}", "'TAIEX'")
+    turnover_sql="SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN value / 100000000.0 END AS up_value, CASE WHEN close < open THEN value / 100000000.0 END AS down_value FROM index_bar WHERE code = 'TAIEX' AND $__timeFilter(trade_date) ORDER BY index_bar.trade_date"
+    assert panels[1]["targets"][0]["rawSql"] == KLINE_V011_SQL
+    assert panels[7]["targets"][0]["rawSql"] == "SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN volume END AS up_volume, CASE WHEN close < open THEN volume END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY daily_bar.trade_date"
+    assert panels[8]["targets"][0]["rawSql"] == taiex_sql
+    assert panels[9]["targets"][0]["rawSql"] == turnover_sql
+    assert shared_panels[1]["targets"][0]["rawSql"] == taiex_sql
+    assert shared_panels[2]["targets"][0]["rawSql"] == turnover_sql
+    for panel_id in (8,9):
+        assert "${code" not in panels[panel_id]["targets"][0]["rawSql"]
+        assert panels[panel_id]["description"] == ("Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$; the code picker does not change it." if panel_id == 8 else "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Market turnover in 億元 (100 million NT$); red on up days, green on down days.")
+    assert [p["id"] for p in main["panels"]][-4:] == [8,9,10,11]
+
 
 def test_echarts_panel_contracts():
     main=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())

@@ -10,11 +10,12 @@ const closes = col('close');
 const lows = col('low');
 const highs = col('high');
 const movingAverages = [['ma5', '#f2cc0c'], ['ma10', '#8ab8ff'], ['ma20', '#ca95e5'], ['ma60', '#ff9830']];
-const number = (value) => Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);
 const dateLabel = (value, index) => {
   const date = String(value);
-  const previous = index > 0 ? String(dates[index - 1]) : '';
-  return index === 0 || date.slice(0, 4) !== previous.slice(0, 4) ? date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');
+  if (spansYears) return date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$2/$3').replace(/^/, date.slice(2, 4) + '/');
+  return index === 0 ? date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');
 };
 const mark = (values, direction, color, label) => {
   let chosen = -1;
@@ -25,7 +26,7 @@ const mark = (values, direction, color, label) => {
   if (chosen < 0) return [];
   const value = Number(values[chosen]);
   const d = String(dates[chosen]);
-  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: direction === 'min' ? 'arrow' : 'arrow', symbolRotate: direction === 'min' ? 180 : 0, symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, position: direction === 'min' ? 'bottom' : 'top', distance: 8 } }];
+  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: 'arrow', symbolRotate: direction === 'max' ? 180 : 0, symbolOffset: direction === 'max' ? [0, -8] : [0, 8], symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, position: direction === 'max' ? 'top' : 'bottom', distance: 8 } }];
 };
 return {
   backgroundColor: 'transparent',

@@ -54,7 +54,7 @@ bare code before then. Postgres panels quote the selected value with `${code:sql
 | Panel | Type | Source |
 |---|---|---|
 | TAIEX 加權指數 | Business Charts / ECharts | `index_bar`; index points, MA5/10/20/60, independent of picker |
-| TAIEX turnover (億元) | bars | `index_bar`; market turnover in 100 million NT$, can lag the index bar by one daily run |
+| TAIEX turnover (億元) | Business Charts / ECharts bars | `index_bar`; market turnover in 100 million NT$, can lag the index bar by one daily run |
 | K-line | Business Charts / ECharts | `daily_bar`; title shows the selected code; Taiwan colors (red up, green down) and MA5, MA10, MA20, MA60 lines from window averages over `close`; each MA line starts once its window is full (MA60 from the 60th stored bar) |
 | Volume | Business Charts / ECharts bars | `daily_bar`; red on up days, green on down days, with flat days counted as up; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
 | Period high/low | K-line markers | The K-line script marks the earliest period high and low in the visible range. |
