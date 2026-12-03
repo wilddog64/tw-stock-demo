@@ -60,18 +60,20 @@ def test_echarts_kline_markers():
         assert label == expected
 
     fixtures = [
-        ([1], [1], "right"),
-        ([2, 1], [1, 2], "left"),
-        ([3, 1, 4, 2], [1, 3, 2, 4], "right"),
-        ([3, 4, 1, 2], [4, 1, 2, 3], "left"),
+        ([1], [1], "right", "left"),
+        ([2, 1], [1, 2], "left", "center"),
+        ([3, 1, 4, 2], [1, 3, 2, 4], "right", "center"),
+        ([3, 4, 1, 2], [4, 1, 2, 3], "left", "left"),
+        ([1, 2, 3, 4, 5, 6, 7], [7, 6, 5, 4, 3, 2, 1], "right", "left"),
+        ([1, 2, 3, 4, 5, 6, 7], [1, 7, 2, 3, 4, 5, 6], "right", "left"),
+        ([7, 6, 5, 4, 3, 2, 1], [1, 2, 3, 7, 4, 5, 6], "left", "center"),
+        ([1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], "right", "right"),
     ]
-    for lows, highs, low_side in fixtures:
+    for lows, highs, low_side, high_align in fixtures:
         points = markers(lows, highs)
         low, high = points
         low_index = lows.index(min(lows))
         high_index = highs.index(max(highs))
-        n = len(lows)
-        high_align = "right" if high_index > n * 0.85 else "left" if high_index < n * 0.15 else "center"
         low_day = 5 + low_index
         high_day = 5 + high_index
         assert_marker(low, color="#73bf69", position=low_side, distance=6, align=None, rotate=0, offset=[0, 8], value=f"最低 {min(lows):,.2f}(1/{low_day})")
