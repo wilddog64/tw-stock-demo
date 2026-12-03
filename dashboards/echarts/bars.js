@@ -18,6 +18,6 @@ return {
   legend: { bottom: 0, textStyle: { color: '#ccccdc' } },
   grid: { left: 80, right: 20, top: 16, bottom: 56 },
   xAxis: { type: 'category', data: dates, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },
-  yAxis: { type: 'value', axisLabel: { color: '#ccccdc', formatter: (value) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 }) }, splitLine: { lineStyle: { color: '#2c3235' } } },
+  yAxis: { type: 'value', splitNumber: 2, axisLabel: { color: '#ccccdc', formatter: (value) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 }) }, splitLine: { lineStyle: { color: '#2c3235' } } },
   series,
 };
