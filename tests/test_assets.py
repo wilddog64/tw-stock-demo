@@ -105,6 +105,9 @@ def test_manifest_build_and_invariants():
     source_files={"__init__.py":"stockdemo/__init__.py", "config.py":"stockdemo/config.py", "parse.py":"stockdemo/parse.py", "fetch.py":"stockdemo/fetch.py", "export.py":"stockdemo/export.py", "live.py":"stockdemo/live.py", "schema.sql":"sql/schema.sql", "load.sql":"sql/load.sql"}
     for key,path in source_files.items():
         assert cm["data"][key].encode()==pathlib.Path(path).read_bytes()
+    taiex_cm=next(d for d in docs if d["kind"]=="ConfigMap" and d["metadata"]["name"]=="tw-stock-taiex-dashboard")
+    assert taiex_cm["metadata"]["labels"]["grafana_dashboard"]=="1"
+    assert "tw-stock-taiex.json" in taiex_cm["data"]
     assert not pathlib.Path("deploy/app").exists()
     postgres=pathlib.Path("deploy/postgres.yaml").read_text()
     assert "name: PGDATA, value: /var/lib/postgresql/data/pgdata" in postgres
@@ -346,3 +349,62 @@ def test_dashboard_v009_trend():
     assert all("not investment advice" in p["description"] for p in (table,tile))
     assert "unit" not in json.dumps([table["fieldConfig"],tile["fieldConfig"]])
     assert [p["id"] for p in d["panels"]][-2:]==[10,11]
+
+
+def test_taiex_share_dashboard_contract():
+    main = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    shared = json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
+    ds = {"type": "grafana-postgresql-datasource", "uid": "tw-stock-pg"}
+    assert shared["uid"] == "tw-stock-taiex"
+    assert shared["title"] == "加權指數 TAIEX — delayed data for demonstration"
+    assert shared["description"] == "TAIEX daily K-line, turnover and an MA5 trend signal. Delayed data; demo, not investment advice."
+    assert shared["time"] == {"from": "now-6M", "to": "now"}
+    assert shared["refresh"] == "1m" and shared["timezone"] == "Asia/Taipei"
+    assert shared["graphTooltip"] == 1 and shared["schemaVersion"] == 41
+    assert shared["templating"] == {"list": []} and shared["annotations"] == {"list": []}
+    assert shared["tags"] == ["tw-stock-demo"]
+    assert [p["id"] for p in shared["panels"]] == [1, 2, 3, 4]
+    for panel in shared["panels"]:
+        assert panel["datasource"] == ds
+        for target in panel["targets"]:
+            assert target["datasource"] == ds and target["refId"] == "A"
+    assert all(not isinstance(v, dict) or v.get("type") == ds["type"] for v in _walk_dicts(shared) if "type" in v and "uid" in v)
+
+    main_panels = {p["id"]: p for p in main["panels"]}
+    for shared_id, main_id in ((1, 8), (2, 9)):
+        left = dict(next(p for p in shared["panels"] if p["id"] == shared_id))
+        right = dict(main_panels[main_id])
+        for panel in (left, right):
+            panel.pop("id")
+            panel.pop("gridPos")
+        if shared_id == 1:
+            left.pop("description")
+            right.pop("description")
+        assert left == right
+
+    for panel in main["panels"]:
+        for target in panel.get("targets", []):
+            assert "datasource" in target and isinstance(target["datasource"], dict)
+            assert target["datasource"] == panel["datasource"] and target["refId"] == "A"
+    low = next(a for a in main["annotations"]["list"] if a["name"] == "Low")
+    assert low["target"]["datasource"] == low["datasource"]
+
+    sql = shared["panels"][2]["targets"][0]["rawSql"]
+    sql10 = shared["panels"][3]["targets"][0]["rawSql"]
+    for query in (sql, sql10):
+        assert "FROM index_bar WHERE code = 'TAIEX'" in query
+        assert "ROWS BETWEEN 4 PRECEDING AND CURRENT ROW" in query
+        assert "lag(ma5, 1)" in query and "to_char(trade_date, 'YYYY-MM-DD')" in query
+        assert "daily_bar" not in query and "prometheus" not in query and "$code" not in query
+        assert query.index("FROM s") < query.index("LIMIT")
+    assert "LIMIT 1" in sql and "LIMIT 10" in sql10
+
+
+def _walk_dicts(value):
+    if isinstance(value, dict):
+        yield value
+        for item in value.values():
+            yield from _walk_dicts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _walk_dicts(item)

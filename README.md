@@ -3,7 +3,7 @@
 A small Taiwan stock analysis demo for Grafana. It is built to run on a Kubernetes cluster that already has Grafana and
 Prometheus (kube-prometheus-stack).
 
-- **Dashboard:** TAIEX K-line in index points and market turnover in 億元 above the stock panels.
+- **Dashboards:** the main stock dashboard includes TAIEX K-line in index points and market turnover in 億元; a TAIEX-only dashboard adds a faster MA5 trend signal for external sharing.
 - **Daily data:** end-of-day prices (OHLCV), valuation (P/E, dividend yield, P/B) and institutional net flows from TWSE
   and TPEx open data, loaded into PostgreSQL by a CronJob after both exchanges publish.
 - **Live quotes:** a poller reads delayed quotes from the TWSE MIS endpoint during Taipei trading hours and serves them
@@ -23,6 +23,11 @@ Python 3.13+ and the standard library are all the app needs.
 
 Pick stocks with `STOCKDEMO_TICKERS` (default `2330:tse,2317:tse,2454:tse,0050:tse,6488:otc,2308:tse,3711:tse,2303:tse,2881:tse,2412:tse`; `tse` = TWSE listed,
 `otc` = TPEx).
+
+## CI
+
+Every pull request and every push to `main` or a `v*` branch runs `make test-all`: lint, pytest with promtool required,
+and the SQL tests in PostgreSQL. Run the same gate locally with `make test-all`.
 
 ## Documentation
 

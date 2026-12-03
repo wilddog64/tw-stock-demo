@@ -25,3 +25,10 @@ configMapGenerator:
       disableNameSuffixHash: true
       labels:
         grafana_dashboard: "1"
+  - name: tw-stock-taiex-dashboard
+    files:
+      - tw-stock-taiex.json=dashboards/tw-stock-taiex.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

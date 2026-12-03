@@ -152,6 +152,8 @@ def test_dashboard_sql_against_postgres(tmp_path):
         "trend": next(p for p in panels if p.get("id") == 10)["targets"][0]["rawSql"],
         "trend_tile": next(p for p in panels if p.get("id") == 11)["targets"][0]["rawSql"],
     }
+    taiex_shared = json.loads((root / "dashboards/tw-stock-taiex.json").read_text(encoding="utf-8"))
+    ma5_queries = {p["id"]: p["targets"][0]["rawSql"] for p in taiex_shared["panels"] if p["id"] in (3, 4)}
     for name, query in sql_queries.items():
         if name != "trend_tile":
             query = query.replace("${code:sqlstring}", "'2330'")
@@ -339,6 +341,46 @@ def test_dashboard_sql_against_postgres(tmp_path):
             assert "$" not in tile_sql
             assert query_rows(tile_sql) == [[signal]]
         assert query_rows(sql_queries["trend_tile"].replace("${code:sqlstring}", "'UNKNOWN'")) == []
+
+        ma5_dates = [datetime.date(2030, 1, 1) + datetime.timedelta(days=i) for i in range(15)]
+        ma5_values = [100, 101, 102, 103, 104, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]
+        ma5_cases = [
+            (ma5_dates, ma5_values),
+            ([datetime.date(2030, 1, 20) + datetime.timedelta(days=i) for i in range(6)], [110, 109, 108, 107, 106, 104]),
+            ([datetime.date(2030, 1, 30) + datetime.timedelta(days=i) for i in range(6)], [100] * 6),
+            ([datetime.date(2030, 2, 10) + datetime.timedelta(days=i) for i in range(6)], [100, 100, 100, 200, 100, 100]),
+        ]
+        ma5_rows = ",".join(
+            "('TAIEX','%s',%s,%s,%s,%s,1,1,1,'test')" % (day.isoformat(), price, price, price, price)
+            for case_dates, case_values in ma5_cases for day, price in zip(case_dates, case_values)
+        )
+        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + ma5_rows], cwd=tmp_path, check=True, capture_output=True, text=True)
+
+        def constrained_ma5(query, dates, end_index):
+            return query.replace("FROM index_bar WHERE code = 'TAIEX'", "FROM index_bar WHERE code = 'TAIEX' AND trade_date BETWEEN '%s' AND '%s'" % (dates[0].isoformat(), dates[end_index].isoformat()))
+
+        n5 = query_rows(constrained_ma5(ma5_queries[3], ma5_dates, 4))
+        assert len(n5) == 1 and n5[0][2:] == ["", "", "", "資料不足"]
+        n6 = query_rows(constrained_ma5(ma5_queries[3], ma5_dates, 5))
+        assert len(n6) == 1 and n6[0][2:] == ["103.20", "均線上", "往上", "偏多"]
+        bearish = query_rows(constrained_ma5(ma5_queries[3], ma5_cases[1][0], 5))
+        assert bearish[0][2:] == ["106.80", "均線下", "往下", "偏空"]
+        flat = query_rows(constrained_ma5(ma5_queries[3], ma5_cases[2][0], 5))
+        assert flat[0][2:] == ["100.00", "貼近均線", "持平", "整理"]
+        lag1 = query_rows(constrained_ma5(ma5_queries[3], ma5_cases[3][0], 5))
+        assert lag1[0][2:] == ["120.00", "均線下", "持平", "整理"]
+        latest_ten = query_rows(constrained_ma5(ma5_queries[4], ma5_dates, 14))
+        assert len(latest_ten) == 10
+        assert [row[0] for row in latest_ten] == sorted((day.isoformat() for day in ma5_dates[-10:]), reverse=True)
+        assert all(row[2] and row[3] and row[4] for row in latest_ten)
+        assert query_rows("SELECT pg_typeof(trade_date) FROM (" + constrained_ma5(ma5_queries[4], ma5_dates, 14) + ") q LIMIT 1") == [["text"]]
+
+        ignored_date = datetime.date(2030, 3, 1)
+        subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','%s',1,1,1,1,1,1,1,'test')" % ignored_date.isoformat()], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('OTHER','%s',1,1,1,1,1,1,1,'test')" % ignored_date.isoformat()], cwd=tmp_path, check=True, capture_output=True, text=True)
+        ignored_rows = query_rows(ma5_queries[4])
+        assert len(ignored_rows) == 10 and ignored_rows[0][0] == ma5_cases[3][0][-1].isoformat()
+
     finally:
         if started:
             subprocess.run([pg_ctl, "-D", str(datadir), "-m", "immediate", "-w", "stop"], check=True, capture_output=True, text=True)
