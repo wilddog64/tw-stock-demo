@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.0.11 (unreleased)
+
+- K-line and volume/turnover panels use a trading-day category axis with period high/low markers; Business Charts is installed on hub Grafana by k3d-manager.
+
+
 ## v0.0.10 (unreleased)
 
 - Added GitHub Actions CI to run `make test-all` on pull requests and pushes to `main` or version branches.

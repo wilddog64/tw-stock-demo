@@ -75,7 +75,7 @@ def test_dashboard():
             for v in x:walk(v)
     walk(d)
     assert uids<={"tw-stock-pg","prometheus"}
-    assert any(p["type"]=="candlestick" for p in d["panels"])
+    assert any(p["type"]=="volkovlabs-echarts-panel" for p in d["panels"])
     assert any(v["name"]=="code" for v in d["templating"]["list"])
 
 
@@ -187,41 +187,14 @@ def test_dashboard_v004a_features():
     assert len(panels) == len(d["panels"])
     candle = panels[1]
     assert candle["title"] == "K-line ${code:text}"
-    assert candle["options"]["colors"]["up"] == "red"
-    assert candle["options"]["colors"]["down"] == "green"
-    assert candle["options"]["includeAllFields"] is True
-    assert candle["options"]["mode"] == "candles"
-    assert "volume" not in candle["options"]["fields"].values()
-    assert candle["options"]["colorStrategy"] == "open-close"
-    assert candle["options"]["colors"]["flat"] == "gray"
+    assert candle["type"] == "volkovlabs-echarts-panel"
+    assert candle["fieldConfig"] == {"defaults": {}, "overrides": []}
     sql = candle["targets"][0]["rawSql"]
-    assert "volume" not in sql
     import re
     windows = {name: int(n) for n, name in re.findall(r"ROWS BETWEEN (\d+) PRECEDING AND CURRENT ROW\) AS (ma\d+)", sql)}
     assert windows == {"ma5": 4, "ma10": 9, "ma20": 19, "ma60": 59}
-    assert "SELECT trade_date AS time, open, high, low, close," in sql
-    overrides = _overrides_by_name(candle)
-    for name in ("ma5", "ma10", "ma20", "ma60"):
-        assert name in overrides
-        color = next(prop["value"] for prop in overrides[name] if prop["id"] == "color")
-        assert color["mode"] == "fixed" and color["fixedColor"] not in {"red", "green"}
-
-    volume = panels[7]
-    assert volume["title"] == "Volume" and volume["type"] == "timeseries"
-    assert volume["fieldConfig"]["defaults"]["custom"]["drawStyle"] == "bars"
-    volume_sql = volume["targets"][0]["rawSql"]
-    assert "AS up_volume" in volume_sql and "AS down_volume" in volume_sql and "${code:sqlstring}" in volume_sql
-    volume_overrides = _overrides_by_name(volume)
-    for name, expected in (("up_volume", "red"), ("down_volume", "green")):
-        prop = next(p for p in volume_overrides[name] if p["id"] == "color")
-        assert prop["value"] == {"mode": "fixed", "fixedColor": expected}
-
-    low = next(a for a in d["annotations"]["list"] if a["name"] == "Low")
-    assert low["enable"] is True
-    assert low["datasource"]["uid"] == "tw-stock-pg"
-    for part in ("${code:sqlstring}", "$__timeFilter(trade_date)", "ORDER BY low", "LIMIT 1"):
-        assert part in low["target"]["rawSql"]
-    assert low["filter"] == {"exclude": False, "ids": [1]}
+    assert "WHERE $__timeFilter(bars.trade_date)" in sql
+    assert not any(a["name"] == "Low" for a in d["annotations"]["list"])
 
     assert live_tile_problems(d) == []
     bad = json.loads(json.dumps(d))
@@ -265,14 +238,13 @@ def test_dashboard_v005_polish():
     for panel in postgres_panels:
         for target in panel["targets"]:
             assert target.get("rawQuery") is True and target.get("format") == "table"
-    low = next(annotation for annotation in d["annotations"]["list"] if annotation["name"] == "Low")
-    assert low["target"].get("rawQuery") is True and low["target"].get("format") == "table"
+    assert not any(annotation["name"] == "Low" for annotation in d["annotations"]["list"])
     assert panels[3]["targets"][0]["rawSql"] == PANEL_3_SQL
     assert panels[2]["targets"][0]["rawSql"] == PANEL_2_SQL
     assert panels[2]["fieldConfig"]["defaults"]["unit"] == "locale"
-    assert panels[7]["fieldConfig"]["defaults"]["unit"] == "locale"
+    assert panels[7]["fieldConfig"] == {"defaults": {}, "overrides": []}
     assert panels[4]["fieldConfig"]["defaults"]["unit"] == "currency:financial:NT$"
-    assert panels[1]["fieldConfig"]["defaults"] == {"unit": "currency:financial:NT$", "decimals": 2}
+    assert panels[1]["fieldConfig"] == {"defaults": {}, "overrides": []}
     assert "unit" not in panels[6]["fieldConfig"]["defaults"]
     assert panels[3]["fieldConfig"] == VALUATION_FIELD_CONFIG
     assert "transformations" not in panels[3] and "options" not in panels[3]
@@ -287,51 +259,32 @@ def test_dashboard_v005_polish():
 def test_dashboard_v005_ma_and_unchanged():
     d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
     panels = {panel["id"]: panel for panel in d["panels"]}
-    assert panels[1]["targets"][0]["rawSql"] == KLINE_V005_SQL
+    assert "ROWS BETWEEN 59 PRECEDING AND CURRENT ROW" in panels[1]["targets"][0]["rawSql"]
     assert panels[5]["fieldConfig"]["defaults"]["mappings"] == UNCHANGED_MAPPING
 
-def test_dashboard_v008_taiex():
-    d=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
-    panels={p["id"]:p for p in d["panels"]}
-    taiex_sql=KLINE_V005_SQL.replace("FROM daily_bar WHERE code = ${code:sqlstring}", "FROM index_bar WHERE code = 'TAIEX'")
-    turnover_sql="SELECT trade_date AS time, CASE WHEN close >= open THEN value / 100000000.0 END AS up_value, CASE WHEN close < open THEN value / 100000000.0 END AS down_value FROM index_bar WHERE code = 'TAIEX' ORDER BY trade_date"
-    assert panels[8]["type"]=="candlestick" and panels[8]["targets"][0]["rawSql"]==taiex_sql
-    assert panels[9]["targets"][0]["rawSql"]==turnover_sql and panels[9]["type"]=="timeseries"
-    assert "${code" not in panels[8]["targets"][0]["rawSql"]+panels[9]["targets"][0]["rawSql"]
-    assert panels[8]["fieldConfig"]["defaults"]=={"unit":"locale","decimals":2}
-    assert panels[9]["fieldConfig"]["defaults"]=={"custom":{"drawStyle":"bars","fillOpacity":80},"unit":"locale","decimals":0}
-    assert _overrides_by_name(panels[9]) == {"up_value": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}], "down_value": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]}
-    assert panels[8]["options"]==panels[1]["options"] and panels[8]["fieldConfig"]["overrides"]==panels[1]["fieldConfig"]["overrides"]
-    assert "NT$" not in json.dumps(panels[8]["fieldConfig"])+json.dumps(panels[9]["fieldConfig"])
-    assert panels[8]["description"]=="Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. TAIEX in index points, not NT$; the code picker does not change it."
-    assert panels[9]["description"]=="Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Market turnover in 億元 (100 million NT$); red on up days, green on down days."
-    assert [p["id"] for p in d["panels"]][-4:]==[8,9,10,11]
-    low=next(a for a in d["annotations"]["list"] if a["name"]=="Low")
-    assert low["filter"]=={"exclude":False,"ids":[1]}
-    assert panels[1]["targets"][0]["rawSql"]==KLINE_V005_SQL
+def test_echarts_panel_contracts():
+    main=json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
+    shared=json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
+    scripts={name:pathlib.Path("dashboards/echarts",name).read_text().rstrip() for name in ("kline.js","bars.js")}
+    assert not any(a["name"]=="Low" for a in main["annotations"]["list"])
+    for dashboard,ids in ((main,{1:"kline.js",7:"bars.js",8:"kline.js",9:"bars.js"}),(shared,{1:"kline.js",2:"bars.js"})):
+        panels={p["id"]:p for p in dashboard["panels"]}
+        for panel_id,script in ids.items():
+            panel=panels[panel_id]
+            assert panel["type"]=="volkovlabs-echarts-panel"
+            assert panel["options"]=={"renderer":"canvas","editorMode":"code","getOption":scripts[script]}
+            assert panel["fieldConfig"]=={"defaults":{},"overrides":[]}
+            sql=panel["targets"][0]["rawSql"]
+            assert "AS trade_date" in sql and "$__timeFilter" in sql and "ORDER BY" in sql
+            assert "NT$" not in panel["options"]["getOption"]
+    assert "type: 'category'" in scripts["kline.js"] and "type: 'category'" in scripts["bars.js"]
+    assert "type: 'time'" not in scripts["kline.js"]+scripts["bars.js"]
+    assert "markPoint" in scripts["kline.js"]
 
 
 def test_dashboard_v009b_ma_lines_no_points():
-    d = json.loads(pathlib.Path("dashboards/tw-stock-demo.json").read_text())
-    panels = {panel["id"]: panel for panel in d["panels"]}
-    expected = [
-        {
-            "matcher": {"id": "byName", "options": name},
-            "properties": [
-                {"id": "color", "value": {"mode": "fixed", "fixedColor": color}},
-                {"id": "custom.lineWidth", "value": 1},
-                {"id": "custom.showPoints", "value": "never"},
-            ],
-        }
-        for name, color in (
-            ("ma5", "#f2cc0c"),
-            ("ma10", "#8ab8ff"),
-            ("ma20", "#ca95e5"),
-            ("ma60", "#ff9830"),
-        )
-    ]
-    assert panels[1]["fieldConfig"]["overrides"] == expected
-    assert panels[8]["fieldConfig"]["overrides"] == expected
+    scripts=pathlib.Path("dashboards/echarts/kline.js").read_text()
+    assert scripts.count("showSymbol: false")==1
 
 
 def test_dashboard_v009_trend():
@@ -386,8 +339,7 @@ def test_taiex_share_dashboard_contract():
         for target in panel.get("targets", []):
             assert "datasource" in target and isinstance(target["datasource"], dict)
             assert target["datasource"] == panel["datasource"] and target["refId"] == "A"
-    low = next(a for a in main["annotations"]["list"] if a["name"] == "Low")
-    assert low["target"]["datasource"] == low["datasource"]
+    assert not any(a["name"] == "Low" for a in main["annotations"]["list"])
 
     sql = shared["panels"][2]["targets"][0]["rawSql"]
     sql10 = shared["panels"][3]["targets"][0]["rawSql"]

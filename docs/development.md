@@ -16,6 +16,7 @@ every test that needs data loads a captured response from `tests/fixtures/`.
 | `tests/test_parse.py` | each source's parser: ROC dates, numbers, dropped no-trade bars, T86 columns, MIS trade/last-trade/mid/one-side prices |
 | `tests/test_export.py` | the four CSVs and headers, degraded sources, exit codes, backfill throttle and FinMind fallback, the backfill Job's 11-month argument and consecutive months |
 | `tests/test_live.py` | trading-hours gate, backoff, `/metrics` text, label escaping, minimum interval |
+| `tests/test_echarts_scripts.py` | category-axis options, candle and marker data, formatting, empty frames, and script safety (Node required by `make test-all`) |
 | `tests/test_assets.py` | manifests render and follow the rules below; the ConfigMap matches the source files; dashboard structure (colors, panels, live-tile queries, layout) and datasources |
 | `tests/test_sql.py` | load twice gives the same rows; backfill keeps real names; also runs the dashboard SQL (`make test-sql`; skips unless `psql`, `pg_ctl` and `initdb` are installed); MA windows checked on 65 rows |
 | `tests/test_promql.py` | evaluates live-tile expressions with `promtool` (skipped when `promtool` is not installed); `REQUIRE_PROMTOOL=1` makes a missing promtool a failure |
