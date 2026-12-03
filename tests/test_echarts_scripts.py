@@ -23,7 +23,7 @@ def run_script(name, frame):
 
 def test_echarts_options_and_safety():
     dates = ["2026-10-08", "2026-10-12", "2026-12-31", "2027-01-04"]
-    fields = [{"name": "trade_date", "values": dates}, {"name": "open", "values": [10, 11, 12, 13]}, {"name": "close", "values": [11, 10, 13, 12]}, {"name": "low", "values": [9, 8, 11, 10]}, {"name": "high", "values": [12, 12, 14, 14]}]
+    fields = [{"name": "trade_date", "values": dates}, {"name": "open", "values": [10, 11, 12, 13]}, {"name": "close", "values": [11, 10, 13, 12]}, {"name": "low", "values": [9, 8, 11, 8]}, {"name": "high", "values": [12, 12, 14, 14]}]
     fields += [{"name": name, "values": [None, None, None, None]} for name in ("ma5", "ma10", "ma20", "ma60")]
     kline = run_script("kline.js", [{"fields": fields}])
     assert kline["result"]["xAxis"]["type"] == "category" and kline["result"]["xAxis"]["data"] == dates
