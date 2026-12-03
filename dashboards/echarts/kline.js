@@ -26,7 +26,8 @@ const mark = (values, direction, color, label) => {
   if (chosen < 0) return [];
   const value = Number(values[chosen]);
   const d = String(dates[chosen]);
-  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: 'arrow', symbolRotate: direction === 'max' ? 180 : 0, symbolOffset: direction === 'max' ? [0, -8] : [0, 8], symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, position: direction === 'max' ? 'top' : 'bottom', distance: 8 } }];
+  const align = chosen > dates.length * 0.85 ? 'right' : chosen < dates.length * 0.15 ? 'left' : 'center';
+  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: 'arrow', symbolRotate: direction === 'max' ? 180 : 0, symbolOffset: direction === 'max' ? [0, -8] : [0, 8], symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, position: direction === 'max' ? 'top' : 'bottom', distance: 8, align } }];
 };
 return {
   backgroundColor: 'transparent',
@@ -34,7 +35,7 @@ return {
   legend: { data: movingAverages.map(([name]) => name), bottom: 0, textStyle: { color: '#ccccdc' } },
   grid: { left: 80, right: 20, top: 16, bottom: 56 },
   xAxis: { type: 'category', data: dates, boundaryGap: true, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },
-  yAxis: { scale: true, axisLabel: { color: '#ccccdc', formatter: (value) => number(value) }, splitLine: { lineStyle: { color: '#2c3235' } } },
+  yAxis: { scale: true, boundaryGap: ['10%', '10%'], axisLabel: { color: '#ccccdc', formatter: (value) => number(value) }, splitLine: { lineStyle: { color: '#2c3235' } } },
   series: [
     { name: 'K', type: 'candlestick', data: dates.map((_, index) => [opens[index], closes[index], lows[index], highs[index]]), itemStyle: { color: '#f2495c', color0: '#73bf69', borderColor: '#f2495c', borderColor0: '#73bf69' }, markPoint: { data: [...mark(lows, 'min', '#73bf69', '最低'), ...mark(highs, 'max', '#f2495c', '最高')] } },
     ...movingAverages.map(([name, color]) => ({ name, type: 'line', data: col(name), showSymbol: false, lineStyle: { width: 1, color }, itemStyle: { color } })),
