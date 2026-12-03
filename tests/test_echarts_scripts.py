@@ -41,14 +41,49 @@ def test_echarts_labels_and_null_formatters():
 
 
 def test_echarts_kline_markers():
-    result = run_script("kline.js", frame(["2026-01-05", "2026-01-06", "2026-01-07"], open=[1, 2, 3], close=[2, 3, 2], low=[None, 1, 2], high=[3, None, 4]))["result"]
-    points = result["series"][0]["markPoint"]["data"]
-    assert len(points) == 2
+    def markers(lows, highs):
+        dates = [f"2026-01-{day:02d}" for day in range(5, 5 + len(lows))]
+        result = run_script("kline.js", frame(dates, open=[1] * len(dates), close=[1] * len(dates), low=lows, high=highs))["result"]
+        return result["series"][0]["markPoint"]["data"]
+
+    def assert_marker(point, *, color, position, distance, align, rotate, offset, value):
+        assert point["value"] == value
+        assert point["symbol"] == "arrow"
+        assert point["symbolRotate"] == rotate
+        assert point["symbolOffset"] == offset
+        assert point["symbolSize"] == 12
+        assert point["itemStyle"] == {"color": color}
+        label = {key: value for key, value in point["label"].items() if key != "formatter"}
+        expected = {"show": True, "color": color, "position": position, "distance": distance}
+        if align is not None:
+            expected["align"] = align
+        assert label == expected
+
+    fixtures = [
+        ([1], [1], "right", "left"),
+        ([2, 1], [1, 2], "left", "center"),
+        ([3, 1, 4, 2], [1, 3, 2, 4], "right", "center"),
+        ([3, 4, 1, 2], [4, 1, 2, 3], "left", "left"),
+        ([1, 2, 3, 4, 5, 6, 7], [7, 6, 5, 4, 3, 2, 1], "right", "left"),
+        ([1, 2, 3, 4, 5, 6, 7], [1, 7, 2, 3, 4, 5, 6], "right", "left"),
+        ([7, 6, 5, 4, 3, 2, 1], [1, 2, 3, 7, 4, 5, 6], "left", "center"),
+        ([1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7], "right", "right"),
+    ]
+    for lows, highs, low_side, high_align in fixtures:
+        points = markers(lows, highs)
+        low, high = points
+        low_index = lows.index(min(lows))
+        high_index = highs.index(max(highs))
+        low_day = 5 + low_index
+        high_day = 5 + high_index
+        assert_marker(low, color="#73bf69", position=low_side, distance=6, align=None, rotate=0, offset=[0, 8], value=f"最低 {min(lows):,.2f}(1/{low_day})")
+        assert_marker(high, color="#f2495c", position="top", distance=8, align=high_align, rotate=180, offset=[0, -8], value=f"最高 {max(highs):,.2f}(1/{high_day})")
+
+    # Today's three-candle shape: low on the middle candle, high on the last.
+    points = markers([None, 1, 2], [3, None, 4])
     low, high = points
-    assert low["value"] == "最低 1.00(1/6)" and low["symbol"] == "arrow" and low["symbolRotate"] == 0 and low["symbolOffset"] == [0, 8] and low["label"]["position"] == "bottom"
-    assert high["value"] == "最高 4.00(1/7)" and high["symbol"] == "arrow" and high["symbolRotate"] == 180 and high["symbolOffset"] == [0, -8] and high["label"]["position"] == "top"
-    single = run_script("kline.js", frame(["2026-01-05"], open=[1], close=[1], low=[8], high=[8]))["result"]["series"][0]["markPoint"]["data"]
-    assert all(point["value"].endswith("(1/5)") for point in single)
+    assert_marker(low, color="#73bf69", position="right", distance=6, align=None, rotate=0, offset=[0, 8], value="最低 1.00(1/6)")
+    assert_marker(high, color="#f2495c", position="top", distance=8, align="center", rotate=180, offset=[0, -8], value="最高 4.00(1/7)")
 
 
 def test_echarts_empty_frames_and_safety():

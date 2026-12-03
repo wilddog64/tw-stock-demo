@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.12 (unreleased)
+
+- Place the K-line period low label beside its arrow, away from the date labels.
+
 ## v0.0.11 (unreleased)
 
 - K-line and volume/turnover panels use a trading-day category axis with period high/low markers; Business Charts is installed on hub Grafana by k3d-manager.

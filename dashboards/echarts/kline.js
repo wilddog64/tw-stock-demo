@@ -27,7 +27,7 @@ const mark = (values, direction, color, label) => {
   const value = Number(values[chosen]);
   const d = String(dates[chosen]);
   const align = chosen > dates.length * 0.85 ? 'right' : chosen < dates.length * 0.15 ? 'left' : 'center';
-  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: 'arrow', symbolRotate: direction === 'max' ? 180 : 0, symbolOffset: direction === 'max' ? [0, -8] : [0, 8], symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, position: direction === 'max' ? 'top' : 'bottom', distance: 8, align } }];
+  return [{ coord: [dates[chosen], value], value: `${label} ${number(value)}(${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))})`, symbol: 'arrow', symbolRotate: direction === 'max' ? 180 : 0, symbolOffset: direction === 'max' ? [0, -8] : [0, 8], symbolSize: 12, itemStyle: { color }, label: { show: true, formatter: (params) => params.data.value, color, ...(direction === 'max' ? { position: 'top', distance: 8, align } : { position: chosen > (dates.length - 1) / 2 ? 'left' : 'right', distance: 6 }) } }];
 };
 return {
   backgroundColor: 'transparent',
