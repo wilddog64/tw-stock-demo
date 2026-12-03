@@ -6,6 +6,8 @@
     make lint     # pyflakes (required; fails if not installed)
     make test-all # lint, tests with REQUIRE_PROMTOOL=1, then make test-sql (docker)
 
+CI runs `make test-all` on every pull request and every push to `main` or a `v*` branch.
+
 The tests never use the network: `tests/conftest.py` replaces `urllib.request.urlopen` with a function that fails, and
 every test that needs data loads a captured response from `tests/fixtures/`.
 
@@ -21,8 +23,7 @@ every test that needs data loads a captured response from `tests/fixtures/`.
 To run `test_sql.py` without installing Postgres, use the pinned image:
 
     docker run --rm -v "$PWD":/src:ro postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 \
-      sh -c 'apk add -q python3 py3-pytest && cp -r /src /t && chown -R postgres /t && cd /t &&
-             su postgres -s /bin/sh -c "python3 -m pytest -q tests/test_sql.py"'
+      sh -c 'apk add --no-cache python3 py3-pytest py3-yaml >/dev/null && cp -r /src /work && chown -R postgres /work && cd /work && su postgres -c "REQUIRE_PSQL=1 python3 -m pytest -q -rs tests/test_sql.py"'
 
 ## Fixtures
 

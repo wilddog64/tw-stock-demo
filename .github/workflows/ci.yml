@@ -1,0 +1,33 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main, 'v*']
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test-all:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install pinned Python tools
+        run: python -m pip install pyflakes==3.2.0 pytest==9.1.1 pyyaml==6.0.2
+      - name: Install promtool 3.1.0 (checksum verified)
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/prom.tgz" https://github.com/prometheus/prometheus/releases/download/v3.1.0/prometheus-3.1.0.linux-amd64.tar.gz
+          echo "9a9d1e115d1745826b13aec3f1409780b9fcf1d4206746cb4faee46ca5add70c  $RUNNER_TEMP/prom.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/prom.tgz" -C "$RUNNER_TEMP" prometheus-3.1.0.linux-amd64/promtool
+          sudo install -m 0755 "$RUNNER_TEMP/prometheus-3.1.0.linux-amd64/promtool" /usr/local/bin/promtool
+      - name: Require a kustomize builder
+        run: command -v kustomize || command -v kubectl
+      - name: make test-all
+        run: make test-all

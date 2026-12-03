@@ -24,6 +24,11 @@ Python 3.13+ and the standard library are all the app needs.
 Pick stocks with `STOCKDEMO_TICKERS` (default `2330:tse,2317:tse,2454:tse,0050:tse,6488:otc,2308:tse,3711:tse,2303:tse,2881:tse,2412:tse`; `tse` = TWSE listed,
 `otc` = TPEx).
 
+## CI
+
+Every pull request and every push to `main` or a `v*` branch runs `make test-all`: lint, pytest with promtool required,
+and the SQL tests in PostgreSQL. Run the same gate locally with `make test-all`.
+
 ## Documentation
 
 | Doc | What it covers |

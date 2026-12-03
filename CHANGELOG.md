@@ -2,6 +2,7 @@
 
 ## v0.0.10 (unreleased)
 
+- Added GitHub Actions CI to run `make test-all` on pull requests and pushes to `main` or version branches.
 - Added a shareable TAIEX-only dashboard with MA5 signal and recent trading-day table; made PostgreSQL target data sources explicit for Grafana external sharing.
 
 ## v0.0.9 (unreleased)
