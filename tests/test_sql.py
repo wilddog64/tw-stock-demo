@@ -2,6 +2,7 @@ import csv
 import datetime
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -156,7 +157,6 @@ def test_dashboard_sql_against_postgres(tmp_path):
     for name, query in sql_queries.items():
         if name != "trend_tile":
             query = query.replace("${code:sqlstring}", "'2330'")
-        import re
         query = re.sub(r"\$__timeFilter\(([^)]+)\)", r"\1 BETWEEN '2026-10-01T00:00:00Z' AND '2026-11-30T00:00:00Z'", query)
         if name != "trend_tile":
             assert "$" not in query, f"unsubstituted Grafana variable or macro in {name} query"

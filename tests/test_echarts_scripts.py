@@ -1,4 +1,5 @@
 import json
+import re
 import os
 import pathlib
 import shutil
@@ -8,6 +9,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BANNED = ("fetch", "XMLHttpRequest", "WebSocket", "document.", "window.", "locationService", "eventBus", "eval", "Function(", "import(")
+BANNED_WORDS = re.compile(r"\b(window|document|globalThis|self|parent|frames|opener|constructor)\b")
 
 
 def run_script(name, frame):
@@ -55,3 +57,4 @@ def test_echarts_empty_frames_and_safety():
         assert run_script(name, frame([], close=[]))["result"] == {}
         source = (ROOT / "dashboards/echarts" / name).read_text()
         assert not any(bad in source for bad in BANNED)
+        assert not BANNED_WORDS.search(source), BANNED_WORDS.search(source)
