@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.16 (unreleased)
+
+- Panel 5 fits a phone with shorter rate text and wrapped columns; panel 3 SQL and tests are hardened from the v0.0.15 review.
+
 ## v0.0.15 (unreleased)
 
 - Explain the TAIEX MA5 signal and split the two 整理 cases in the share dashboard.

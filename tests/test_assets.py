@@ -336,7 +336,7 @@ def test_taiex_share_dashboard_contract():
     assert shared["templating"] == {"list": []} and shared["annotations"] == {"list": []}
     assert shared["tags"] == ["tw-stock-demo"]
     assert [p["id"] for p in shared["panels"]] == [1, 2, 3, 4, 5]
-    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":10,"h":11},4:{"x":10,"y":15,"w":14,"h":11},5:{"x":0,"y":26,"w":24,"h":12}}
+    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":10,"h":11},4:{"x":10,"y":15,"w":14,"h":11},5:{"x":0,"y":26,"w":24,"h":18}}
     assert _disjoint(shared["panels"])
     for panel in shared["panels"]:
         assert panel["datasource"] == ds
@@ -367,7 +367,7 @@ def test_taiex_share_dashboard_contract():
         assert "FROM index_bar WHERE code = 'TAIEX'" in query
         assert "ROWS BETWEEN 4 PRECEDING AND CURRENT ROW" in query
         assert "lag(ma5, 1)" in query and "to_char(trade_date, 'YYYY-MM-DD')" in query
-        assert "daily_bar" not in query and "prometheus" not in query and "$code" not in query
+        assert all(x not in query for x in ("daily_bar","inst_flow","valuation","ticker","prometheus","$code"))
         assert query.index("FROM s") < query.index("LIMIT")
     assert "LIMIT 10" in sql10 and "$" not in sql10
 
@@ -386,26 +386,30 @@ def test_taiex_scorecard_panel_contract():
     shared=json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
     p=shared["panels"][4]
     assert p["type"]=="table" and p["title"]=="多空訊號與過去準確率 (加權指數) — 僅供參考"
-    assert p["gridPos"]=={"x":0,"y":26,"w":24,"h":12}
-    assert p["description"] == "過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD (9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。過去準確率 = 該訊號出現後，下一個交易日收盤真的上漲（偏多）或下跌（偏空）的比例，n = 計入天數，每邊至少 30 天才顯示。合計列的上漲日／下跌日是同期大盤本身的漲跌比例，可作比較基準。整理（回檔）＝收盤在均線下但均線仍上升；整理（反彈）＝收盤在均線上但均線仍下降。Past statistics, not a forecast. Demo, not investment advice."
+    assert p["gridPos"]=={"x":0,"y":26,"w":24,"h":18}
+    assert p["description"] == '過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD (9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。隔日上漲 = 該訊號偏多的日子裡，下一個交易日收盤上漲的比例；隔日下跌 = 該訊號偏空的日子裡，下一個交易日收盤下跌的比例；n = 計入天數，每邊至少 30 天才顯示。合計列算全部日子，是同期大盤本身的漲跌比例，可作比較基準；整理列算該情況的日子。整理（回檔）＝收盤在均線下但均線仍上升；整理（反彈）＝收盤在均線上但均線仍下降。Past statistics, not a forecast. Demo, not investment advice.'
     assert p["datasource"] == {"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"}
     assert p["targets"][0]["datasource"] == p["datasource"] and p["targets"][0]["refId"] == "A"
     assert p["targets"][0]["rawQuery"] is True and p["targets"][0]["format"]=="table"
+    assert len(p["fieldConfig"]["overrides"]) == 4
+    assert all(len(o["properties"]) == len({x["id"] for x in o["properties"]}) for o in p["fieldConfig"]["overrides"])
     assert all(override["matcher"]["id"] == "byName" for override in p["fieldConfig"]["overrides"])
     overrides={x["matcher"]["options"]:x["properties"] for x in p["fieldConfig"]["overrides"]}
-    assert {k:next(v["value"] for v in props if v["id"]=="displayName") for k,props in overrides.items()} == {"signal":"訊號","reading":"今日","bull_rate":"過去偏多準確率","bear_rate":"過去偏空準確率"}
+    assert {k:next(v["value"] for v in props if v["id"]=="displayName") for k,props in overrides.items()} == {"signal":"訊號","reading":"今日","bull_rate":"隔日上漲","bear_rate":"隔日下跌"}
+    assert p["fieldConfig"]["defaults"]=={"custom":{"minWidth":50,"wrapText":True}}
+    assert {k:{x["id"] for x in v} for k,v in overrides.items()}=={"signal":{"displayName"},"reading":{"displayName","custom.cellOptions","mappings","thresholds"},"bull_rate":{"displayName"},"bear_rate":{"displayName"}}
+    assert p.get("options",{})=={}
     reading=overrides["reading"]
-    assert {x["id"] for x in reading} >= {"custom.cellOptions","mappings","thresholds"}
     assert next(x["value"] for x in reading if x["id"]=="custom.cellOptions")=={"type":"color-background"}
     assert next(x["value"] for x in reading if x["id"]=="thresholds")=={"mode":"absolute","steps":[{"color":"transparent","value":None}]}
     assert next(x["value"] for x in reading if x["id"]=="mappings")==[{"type":"value","options":{"偏多":{"color":"red","index":0},"偏空":{"color":"green","index":1},"中性":{"color":"gray","index":2},"資料不足":{"color":"transparent","index":3}}}]
     sql=p["targets"][0]["rawSql"]
     assert "FROM index_bar" in sql and "WITH RECURSIVE" in sql
-    assert all(x not in sql for x in ("$","daily_bar","inst_flow","valuation","ticker"))
+    assert all(x not in sql for x in ("$","daily_bar","inst_flow","valuation","ticker","prometheus"))
     assert "預測" not in pathlib.Path("dashboards/tw-stock-taiex.json").read_text()
     assert "買" not in pathlib.Path("dashboards/tw-stock-taiex.json").read_text()
     assert "賣" not in pathlib.Path("dashboards/tw-stock-taiex.json").read_text()
-    assert "$" not in sql
+    assert sql.endswith("ORDER BY sort_key") and "THEN 8 WHEN" not in sql
 
 
 def test_taiex_explanation_panel_contract():
@@ -413,12 +417,22 @@ def test_taiex_explanation_panel_contract():
     p=next(x for x in d["panels"] if x["id"]==3)
     assert p["type"]=="table" and p["options"]=={"showHeader":False}
     assert p["fieldConfig"]["defaults"]=={}
+    assert len(p["fieldConfig"]["overrides"]) == 2
     overrides={x["matcher"]["options"]:x["properties"] for x in p["fieldConfig"]["overrides"]}
     assert set(overrides)=={"item","text"}
-    assert {x["id"] for x in overrides["item"]}=={"custom.width"}
-    assert overrides["item"][0]["value"]==56
-    assert {x["id"] for x in overrides["text"]}=={"custom.wrapText","custom.cellOptions","mappings","thresholds"}
+    assert overrides["item"] == [{"id": "custom.width", "value": 56}]
+    assert all(item["matcher"]=={"id":"byName","options":name} for name,item in zip(("item","text"),p["fieldConfig"]["overrides"]))
+    assert len(overrides["text"]) == 4
+    assert overrides["text"][0]=={"id":"custom.wrapText","value":True}
+    assert overrides["text"][1]=={"id":"custom.cellOptions","value":{"type":"color-background"}}
+    assert overrides["text"][2]=={"id":"mappings","value":[{"type":"value","options":{"偏多":{"color":"red","index":0},"偏空":{"color":"green","index":1},"整理（回檔）":{"color":"gray","index":2},"整理（反彈）":{"color":"gray","index":3},"整理":{"color":"gray","index":4},"資料不足":{"color":"transparent","index":5}}}]}
+    assert overrides["text"][3]=={"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"transparent","value":None}]}}
     assert p["description"]=="5日均線訊號：收盤在均線上且均線上升為偏多，收盤在均線下且均線下降為偏空，其餘為整理。均線升降只看今天收盤與5個交易日前移出的收盤誰高。過去統計不代表未來；僅供示範，非投資建議。"
     sql=p["targets"][0]["rawSql"]
-    assert "FROM index_bar" in sql and "$" not in sql and "daily_bar" not in sql
+    assert "FROM index_bar" in sql
+    assert all(token not in sql for token in ("$","daily_bar","inst_flow","valuation","ticker","prometheus"))
+    assert sql.count("'FM999,999,990.000'")==4
+    assert sql.count("'FM999,999,990.00'")==6
+    assert sql.count("'FM999,999,990'")==6
+    assert sql.count("樣本不足")==1 and "total<30" not in sql and "total < 30" not in sql
     assert "lag(close,5)" in sql and "FMMM/FMDD" in sql
