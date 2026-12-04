@@ -2,25 +2,25 @@ import json, pathlib, subprocess, shutil
 import pytest
 
 
-TREND_SQL = "WITH b AS (SELECT code, trade_date, close FROM daily_bar WHERE code <> 'TAIEX' UNION ALL SELECT code, trade_date, close FROM index_bar WHERE code = 'TAIEX'), m AS (SELECT code, trade_date, close, avg(close) OVER (PARTITION BY code ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (PARTITION BY code ORDER BY trade_date) AS n FROM b), s AS (SELECT code, trade_date, close, ma20, n, lag(ma20, 5) OVER (PARTITION BY code ORDER BY trade_date) AS ma20_prev, row_number() OVER (PARTITION BY code ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN s.code = 'TAIEX' THEN 'TAIEX 加權指數' ELSE s.code || CASE WHEN t.name IS NOT NULL AND t.name <> s.code THEN ' ' || t.name ELSE '' END END AS code, to_char(s.trade_date, 'YYYY-MM-DD') AS trade_date, s.close, CASE WHEN s.n >= 25 THEN round(s.ma20, 2) END AS ma20, CASE WHEN s.n < 25 THEN NULL WHEN s.close > s.ma20 THEN '均線上' WHEN s.close < s.ma20 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN s.n < 25 THEN NULL WHEN s.ma20 > s.ma20_prev THEN '往上' WHEN s.ma20 < s.ma20_prev THEN '往下' ELSE '持平' END AS ma20_direction, CASE WHEN s.n < 25 THEN '資料不足' WHEN s.close > s.ma20 AND s.ma20 > s.ma20_prev THEN '偏多' WHEN s.close < s.ma20 AND s.ma20 < s.ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s LEFT JOIN ticker t ON t.code = s.code WHERE s.latest = 1 ORDER BY (s.code <> 'TAIEX'), s.code"
+TREND_SQL = "WITH b AS (SELECT code, trade_date, close FROM daily_bar WHERE code <> 'TAIEX' UNION ALL SELECT code, trade_date, close FROM index_bar WHERE code = 'TAIEX'), m AS (SELECT code, trade_date, close, avg(close) OVER (PARTITION BY code ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (PARTITION BY code ORDER BY trade_date) AS n FROM b), s AS (SELECT code, trade_date, close, ma20, n, lag(ma20, 5) OVER (PARTITION BY code ORDER BY trade_date) AS ma20_prev, row_number() OVER (PARTITION BY code ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN s.code = 'TAIEX' THEN 'TAIEX 加權指數' ELSE s.code || CASE WHEN t.name IS NOT NULL AND t.name <> s.code THEN ' ' || t.name ELSE '' END END AS code, to_char(s.trade_date, 'MM/DD') AS trade_date, s.close, CASE WHEN s.n >= 25 THEN round(s.ma20, 2) END AS ma20, CASE WHEN s.n < 25 THEN NULL WHEN s.close > s.ma20 THEN '均線上' WHEN s.close < s.ma20 THEN '均線下' ELSE '貼近均線' END AS position, CASE WHEN s.n < 25 THEN NULL WHEN s.ma20 > s.ma20_prev THEN '往上' WHEN s.ma20 < s.ma20_prev THEN '往下' ELSE '持平' END AS ma20_direction, CASE WHEN s.n < 25 THEN '資料不足' WHEN s.close > s.ma20 AND s.ma20 > s.ma20_prev THEN '偏多' WHEN s.close < s.ma20 AND s.ma20 < s.ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s LEFT JOIN ticker t ON t.code = s.code WHERE s.latest = 1 ORDER BY (s.code <> 'TAIEX'), s.code"
 TREND_TILE_SQL = "WITH m AS (SELECT trade_date, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}), s AS (SELECT close, ma20, n, lag(ma20, 5) OVER (ORDER BY trade_date) AS ma20_prev, row_number() OVER (ORDER BY trade_date DESC) AS latest FROM m) SELECT CASE WHEN n < 25 THEN '資料不足' WHEN close > ma20 AND ma20 > ma20_prev THEN '偏多' WHEN close < ma20 AND ma20 < ma20_prev THEN '偏空' ELSE '整理' END AS signal FROM s WHERE latest = 1"
 SIGNAL_MAPPINGS = [{'type': 'value', 'options': {'偏多': {'color': 'red', 'index': 0}, '偏空': {'color': 'green', 'index': 1}, '整理': {'color': 'gray', 'index': 2}, '資料不足': {'color': 'transparent', 'index': 3}}}]
-TREND_FIELD_CONFIG = {'defaults': {}, 'overrides': [{'matcher': {'id': 'byName', 'options': 'code'}, 'properties': [{'id': 'displayName', 'value': 'Code'}]}, {'matcher': {'id': 'byName', 'options': 'trade_date'}, 'properties': [{'id': 'displayName', 'value': 'Date'}]}, {'matcher': {'id': 'byName', 'options': 'close'}, 'properties': [{'id': 'displayName', 'value': 'Close'}, {'id': 'decimals', 'value': 2}]}, {'matcher': {'id': 'byName', 'options': 'ma20'}, 'properties': [{'id': 'displayName', 'value': 'MA20'}, {'id': 'decimals', 'value': 2}]}, {'matcher': {'id': 'byName', 'options': 'position'}, 'properties': [{'id': 'displayName', 'value': 'Price vs MA20'}]}, {'matcher': {'id': 'byName', 'options': 'ma20_direction'}, 'properties': [{'id': 'displayName', 'value': 'MA20 direction'}]}, {'matcher': {'id': 'byName', 'options': 'signal'}, 'properties': [{'id': 'displayName', 'value': 'Signal'}, {'id': 'custom.cellOptions', 'value': {'type': 'color-background'}}, {'id': 'mappings', 'value': [{'type': 'value', 'options': {'偏多': {'color': 'red', 'index': 0}, '偏空': {'color': 'green', 'index': 1}, '整理': {'color': 'gray', 'index': 2}, '資料不足': {'color': 'transparent', 'index': 3}}}]}]}]}
+TREND_FIELD_CONFIG = {'defaults': {'custom': {'minWidth': 50, 'wrapText': True, 'wrapHeaderText': True}}, 'overrides': [{'matcher': {'id': 'byName', 'options': 'code'}, 'properties': [{'id': 'displayName', 'value': 'Code'}, {'id': 'custom.width', 'value': 120}]}, {'matcher': {'id': 'byName', 'options': 'trade_date'}, 'properties': [{'id': 'displayName', 'value': 'Date'}, {'id': 'custom.minWidth', 'value': 56}]}, {'matcher': {'id': 'byName', 'options': 'close'}, 'properties': [{'id': 'displayName', 'value': 'Close'}, {'id': 'decimals', 'value': 2}, {'id': 'custom.minWidth', 'value': 84}]}, {'matcher': {'id': 'byName', 'options': 'ma20'}, 'properties': [{'id': 'displayName', 'value': 'MA20'}, {'id': 'decimals', 'value': 2}, {'id': 'custom.minWidth', 'value': 84}]}, {'matcher': {'id': 'byName', 'options': 'position'}, 'properties': [{'id': 'displayName', 'value': 'Price vs MA20'}, {'id': 'custom.minWidth', 'value': 74}]}, {'matcher': {'id': 'byName', 'options': 'ma20_direction'}, 'properties': [{'id': 'displayName', 'value': 'MA20 direction'}, {'id': 'custom.minWidth', 'value': 76}]}, {'matcher': {'id': 'byName', 'options': 'signal'}, 'properties': [{'id': 'displayName', 'value': 'Signal'}, {'id': 'custom.cellOptions', 'value': {'type': 'color-background'}}, {'id': 'mappings', 'value': [{'type': 'value', 'options': {'偏多': {'color': 'red', 'index': 0}, '偏空': {'color': 'green', 'index': 1}, '整理': {'color': 'gray', 'index': 2}, '資料不足': {'color': 'transparent', 'index': 3}}}]}, {'id': 'custom.minWidth', 'value': 74}]}]}
 
 PANEL_TAIPEI_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
 DASHBOARD_TAIPEI_DESCRIPTION = "Delayed Taiwan stock data for demonstration. Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST."
 KLINE_V011_SQL = "WITH bars AS (SELECT trade_date, open, high, low, close, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 9 PRECEDING AND CURRENT ROW) AS ma10, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20, avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS ma60, row_number() OVER (ORDER BY trade_date) AS n FROM daily_bar WHERE code = ${code:sqlstring}) SELECT to_char(bars.trade_date, 'YYYY-MM-DD') AS trade_date, open, high, low, close, CASE WHEN n >= 5 THEN ma5 END AS ma5, CASE WHEN n >= 10 THEN ma10 END AS ma10, CASE WHEN n >= 20 THEN ma20 END AS ma20, CASE WHEN n >= 60 THEN ma60 END AS ma60 FROM bars WHERE $__timeFilter(bars.trade_date) ORDER BY bars.trade_date"
 PANEL_2_SQL = "SELECT trade_date AS time, foreign_net, trust_net, dealer_net FROM inst_flow WHERE code=${code:sqlstring} ORDER BY trade_date"
-PANEL_3_SQL = "SELECT DISTINCT ON (v.code) v.code || CASE WHEN t.name IS NOT NULL AND t.name <> v.code THEN ' ' || t.name ELSE '' END AS code, to_char(v.trade_date, 'YYYY-MM-DD') AS trade_date, v.pe, v.dividend_yield, v.pb FROM valuation v LEFT JOIN ticker t ON t.code = v.code ORDER BY v.code, v.trade_date DESC"
+PANEL_3_SQL = "SELECT DISTINCT ON (v.code) v.code || CASE WHEN t.name IS NOT NULL AND t.name <> v.code THEN ' ' || t.name ELSE '' END AS code, to_char(v.trade_date, 'MM/DD') AS trade_date, v.pe, v.dividend_yield, v.pb FROM valuation v LEFT JOIN ticker t ON t.code = v.code ORDER BY v.code, v.trade_date DESC"
 PANEL_FLOWS_DESCRIPTION = "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST. Flows start with the first daily run; the backfill loads prices only."
 UNCHANGED_MAPPING = [{"type": "value", "options": {"0": {"color": "text", "index": 0}}}]
 VALUATION_FIELD_CONFIG = {
-    "defaults": {},
+    "defaults": {"custom": {"minWidth": 50, "wrapText": True}},
     "overrides": [
-        {"matcher": {"id": "byName", "options": "code"}, "properties": [{"id": "displayName", "value": "Code"}]},
+        {"matcher": {"id": "byName", "options": "code"}, "properties": [{"id": "displayName", "value": "Code"}, {"id": "custom.width", "value": 108}]},
         {"matcher": {"id": "byName", "options": "trade_date"}, "properties": [{"id": "displayName", "value": "Date"}]},
         {"matcher": {"id": "byName", "options": "pe"}, "properties": [{"id": "displayName", "value": "P/E"}]},
-        {"matcher": {"id": "byName", "options": "dividend_yield"}, "properties": [{"id": "displayName", "value": "Dividend yield"}, {"id": "unit", "value": "percent"}, {"id": "decimals", "value": 2}]},
+        {"matcher": {"id": "byName", "options": "dividend_yield"}, "properties": [{"id": "displayName", "value": "Yield"}, {"id": "unit", "value": "percent"}, {"id": "decimals", "value": 2}]},
         {"matcher": {"id": "byName", "options": "pb"}, "properties": [{"id": "displayName", "value": "P/B"}]},
     ],
 }
@@ -221,7 +221,7 @@ def test_dashboard_v004a_features():
     assert panels[6]["fieldConfig"]["defaults"]["mappings"][0]["options"] == {"0": {"text": "Closed", "color": "gray"}, "1": {"text": "Open", "color": "red"}}
     assert "AS __text" in d["templating"]["list"][0]["query"] and "AS __value" in d["templating"]["list"][0]["query"]
 
-    expected_grid = {8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":6},1:{"x":0,"y":14,"w":16,"h":9},7:{"x":0,"y":23,"w":16,"h":6},2:{"x":16,"y":14,"w":8,"h":15},3:{"x":0,"y":29,"w":8,"h":8},4:{"x":8,"y":29,"w":6,"h":5},5:{"x":14,"y":29,"w":6,"h":5},6:{"x":20,"y":29,"w":4,"h":5},11:{"x":8,"y":34,"w":16,"h":3},10:{"x":0,"y":37,"w":24,"h":13}}
+    expected_grid = {8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":6},1:{"x":0,"y":14,"w":16,"h":9},7:{"x":0,"y":23,"w":16,"h":6},2:{"x":16,"y":14,"w":8,"h":15},3:{"x":0,"y":29,"w":8,"h":12},4:{"x":8,"y":29,"w":6,"h":5},5:{"x":14,"y":29,"w":6,"h":5},6:{"x":20,"y":29,"w":4,"h":5},11:{"x":8,"y":34,"w":16,"h":7},10:{"x":0,"y":41,"w":24,"h":15}}
     for panel_id, grid in expected_grid.items():
         assert panels[panel_id]["gridPos"] == grid
     assert _disjoint(d["panels"])
@@ -311,12 +311,12 @@ def test_dashboard_v009_trend():
     panels={p["id"]:p for p in d["panels"]}
     table,tile=panels[10],panels[11]
     assert table["type"]=="table" and table["targets"][0]["rawSql"]==TREND_SQL and table["fieldConfig"]==TREND_FIELD_CONFIG
-    assert table["gridPos"]=={"x":0,"y":37,"w":24,"h":13} and table["title"]=="均線趨勢 (MA20)"
+    assert table["gridPos"]=={"x":0,"y":41,"w":24,"h":15} and table["title"]=="均線趨勢 (MA20)"
     assert table["description"]=="Rule of thumb on the 20-day moving average (月線): price above a rising MA20 = 偏多 (may rise); price below a falling MA20 = 偏空 (may fall); anything else = 整理. MA20 direction compares today's MA20 with 5 trading days earlier; a signal needs 25 bars. Demo, not investment advice."
     assert tile["type"]=="stat" and tile["targets"][0]["rawSql"]==TREND_TILE_SQL
     assert tile["fieldConfig"]=={"defaults":{"mappings":SIGNAL_MAPPINGS},"overrides":[]}
     assert tile["options"]=={"reduceOptions":{"values":False,"calcs":["lastNotNull"],"fields":"/^signal$/"},"textMode":"value","colorMode":"background","graphMode":"none","justifyMode":"center"}
-    assert tile["gridPos"]=={"x":8,"y":34,"w":16,"h":3} and tile["title"]=="均線趨勢 ${code:text}"
+    assert tile["gridPos"]=={"x":8,"y":34,"w":16,"h":7} and tile["title"]=="均線趨勢 ${code:text}"
     assert tile["description"]=="The selected stock's MA20 signal: 偏多 = price above a rising MA20, 偏空 = price below a falling MA20, otherwise 整理; needs 25 bars. Demo, not investment advice."
     assert all("not investment advice" in p["description"] for p in (table,tile))
     assert "unit" not in json.dumps([table["fieldConfig"],tile["fieldConfig"]])
@@ -336,7 +336,7 @@ def test_taiex_share_dashboard_contract():
     assert shared["templating"] == {"list": []} and shared["annotations"] == {"list": []}
     assert shared["tags"] == ["tw-stock-demo"]
     assert [p["id"] for p in shared["panels"]] == [1, 2, 3, 4, 5]
-    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":10,"h":11},4:{"x":10,"y":15,"w":14,"h":11},5:{"x":0,"y":26,"w":24,"h":18}}
+    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":10,"h":14},4:{"x":10,"y":15,"w":14,"h":14},5:{"x":0,"y":29,"w":24,"h":18}}
     assert _disjoint(shared["panels"])
     for panel in shared["panels"]:
         assert panel["datasource"] == ds
@@ -366,11 +366,56 @@ def test_taiex_share_dashboard_contract():
     for query in (sql10,):
         assert "FROM index_bar WHERE code = 'TAIEX'" in query
         assert "ROWS BETWEEN 4 PRECEDING AND CURRENT ROW" in query
-        assert "lag(ma5, 1)" in query and "to_char(trade_date, 'YYYY-MM-DD')" in query
+        assert "lag(ma5, 1)" in query and "to_char(trade_date, 'MM/DD')" in query
         assert all(x not in query for x in ("daily_bar","inst_flow","valuation","ticker","prometheus","$code"))
         assert query.index("FROM s") < query.index("LIMIT")
+        assert "ORDER BY s.trade_date DESC LIMIT 10" in query and "YYYY-MM-DD" not in query
     assert "LIMIT 10" in sql10 and "$" not in sql10
 
+
+
+def test_taiex_recent_trading_days_field_config():
+    shared = json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
+    panel = next(p for p in shared["panels"] if p["id"] == 4)
+    mappings = [{"type": "value", "options": {"偏多": {"color": "red", "index": 0}, "偏空": {"color": "green", "index": 1}, "整理": {"color": "gray", "index": 2}, "資料不足": {"color": "transparent", "index": 3}}}]
+    expected = {"defaults": {"custom": {"minWidth": 50, "wrapText": True, "wrapHeaderText": True}}, "overrides": [
+        {"matcher": {"id": "byName", "options": "trade_date"}, "properties": [{"id": "displayName", "value": "Date"}, {"id": "custom.width", "value": 56}]},
+        {"matcher": {"id": "byName", "options": "close"}, "properties": [{"id": "displayName", "value": "Close"}, {"id": "decimals", "value": 2}, {"id": "unit", "value": "locale"}, {"id": "custom.minWidth", "value": 86}]},
+        {"matcher": {"id": "byName", "options": "ma5"}, "properties": [{"id": "displayName", "value": "MA5"}, {"id": "decimals", "value": 2}, {"id": "unit", "value": "locale"}, {"id": "custom.minWidth", "value": 86}]},
+        {"matcher": {"id": "byName", "options": "position"}, "properties": [{"id": "displayName", "value": "Price vs MA5"}, {"id": "custom.minWidth", "value": 74}]},
+        {"matcher": {"id": "byName", "options": "ma5_direction"}, "properties": [{"id": "displayName", "value": "MA5 direction"}, {"id": "custom.minWidth", "value": 76}]},
+        {"matcher": {"id": "byName", "options": "signal"}, "properties": [{"id": "displayName", "value": "Signal"}, {"id": "custom.cellOptions", "value": {"type": "color-background"}}, {"id": "mappings", "value": mappings}, {"id": "custom.minWidth", "value": 74}]},
+    ]}
+    assert panel["fieldConfig"] == expected
+    assert panel["options"] == {"showHeader": True, "frozenColumns": {"left": 1}}
+    assert len(panel["fieldConfig"]["overrides"]) == 6
+
+def test_tables_fit_phone_or_freeze_first_column():
+    dashboards = [json.loads(pathlib.Path(path).read_text()) for path in ("dashboards/tw-stock-demo.json", "dashboards/tw-stock-taiex.json")]
+    panels = {(dashboard["uid"], panel["id"]): panel for dashboard in dashboards for panel in dashboard["panels"] if panel["type"] == "table"}
+    columns = {("tw-stock-demo", 3): ("code", "trade_date", "pe", "dividend_yield", "pb"), ("tw-stock-demo", 10): ("code", "trade_date", "close", "ma20", "position", "ma20_direction", "signal"), ("tw-stock-taiex", 3): ("item", "text"), ("tw-stock-taiex", 4): ("trade_date", "close", "ma5", "position", "ma5_direction", "signal"), ("tw-stock-taiex", 5): ("signal", "reading", "bull_rate", "bear_rate")}
+    assert set(columns) == set(panels)
+    for key, names in columns.items():
+        panel = panels[key]
+        config = panel["fieldConfig"]
+        overrides = config.get("overrides", [])
+        actual_names = [o["matcher"]["options"] for o in overrides if o["matcher"]["id"] == "byName"]
+        assert actual_names == list(names)
+        by_name = {o["matcher"]["options"]: {p["id"]: p["value"] for p in o["properties"]} for o in overrides}
+        defaults = config.get("defaults", {}).get("custom", {})
+        fixed = 0
+        mins = []
+        for name in names:
+            custom = by_name.get(name, {})
+            if "custom.width" in custom:
+                fixed += custom["custom.width"]
+            else:
+                mins.append(custom.get("custom.minWidth", defaults.get("minWidth", 150)))
+        auto_count = len(mins)
+        rendered = fixed + sum(max(width, (352 - fixed) / auto_count) for width in mins) if auto_count else fixed
+        frozen = panel.get("options", {}).get("frozenColumns", {}).get("left") == 1
+        first = by_name.get(names[0], {}).get("custom.width")
+        assert rendered <= 352 + 1e-9 or (frozen and isinstance(first, (int, float)) and 0 < first <= 176)
 
 def _walk_dicts(value):
     if isinstance(value, dict):
@@ -386,8 +431,8 @@ def test_taiex_scorecard_panel_contract():
     shared=json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
     p=shared["panels"][4]
     assert p["type"]=="table" and p["title"]=="多空訊號與過去準確率 (加權指數) — 僅供參考"
-    assert p["gridPos"]=={"x":0,"y":26,"w":24,"h":18}
-    assert p["description"] == '過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD (9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。隔日上漲 = 該訊號偏多的日子裡，下一個交易日收盤上漲的比例；隔日下跌 = 該訊號偏空的日子裡，下一個交易日收盤下跌的比例；n = 計入天數，每邊至少 30 天才顯示。合計列算全部日子，是同期大盤本身的漲跌比例，可作比較基準；整理列算該情況的日子。整理（回檔）＝收盤在均線下但均線仍上升；整理（反彈）＝收盤在均線上但均線仍下降。Past statistics, not a forecast. Demo, not investment advice.'
+    assert p["gridPos"]=={"x":0,"y":29,"w":24,"h":18}
+    assert p["description"] == '過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD(9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。隔日上漲 = 該訊號偏多的日子裡，下一個交易日收盤上漲的比例；隔日下跌 = 該訊號偏空的日子裡，下一個交易日收盤下跌的比例；n = 計入天數，每邊至少 30 天才顯示。合計列算全部日子，是同期大盤本身的漲跌比例，可作比較基準；整理列算該情況的日子。整理（回檔）＝收盤在均線下但均線仍上升；整理（反彈）＝收盤在均線上但均線仍下降。Past statistics, not a forecast. Demo, not investment advice.'
     assert p["datasource"] == {"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"}
     assert p["targets"][0]["datasource"] == p["datasource"] and p["targets"][0]["refId"] == "A"
     assert p["targets"][0]["rawQuery"] is True and p["targets"][0]["format"]=="table"
