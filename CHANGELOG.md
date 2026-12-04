@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.14 (unreleased)
+
+- Add six TAIEX signal readings with per-side historical hit rates and a market baseline to the share dashboard.
+
 ## v0.0.13 (unreleased)
 
 - Volume in 張 and readable, data-fitted y-axes for volume and turnover bars.

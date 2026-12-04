@@ -1,14 +1,216 @@
 import csv
 import datetime
+from decimal import Decimal, ROUND_HALF_UP, getcontext
 import json
 import os
 import re
+import random
 import shutil
 import socket
 import subprocess
 from pathlib import Path
 
 import pytest
+
+
+getcontext().prec = 28
+SIGNAL_NAMES = ["收盤 vs MA5", "MA5 vs MA20", "MA5 方向", "價量配合", "KD (9,3,3)", "RSI (14)"]
+
+
+def scorecard_reference(rows):
+    """Independent Decimal implementation of the written indicator definitions."""
+    D = Decimal
+    data = []
+    k = d = avg_gain = avg_loss = None
+    for index, source in enumerate(rows):
+        row = {key: (D(str(value)) if value is not None and key in ("close", "high", "low", "value") else value)
+               for key, value in source.items()}
+        row["n"] = index + 1
+        data.append(row)
+        n = index + 1
+        row["ma5"] = sum((x["close"] for x in data[max(0, n - 5):n]), D(0)) / D(min(n, 5))
+        row["ma20"] = sum((x["close"] for x in data[max(0, n - 20):n]), D(0)) / D(min(n, 20))
+        row["ma5_prev"] = data[index - 1]["ma5"] if index else None
+        previous = data[index - 1] if index else None
+        row["prev_close"] = previous["close"] if previous else None
+        prior_values = [x["value"] for x in data[max(0, n - 6):n - 1]]
+        row["prev_values_ready"] = len(prior_values) == 5 and all(x is not None for x in prior_values)
+        row["avg5"] = sum((x for x in prior_values if x is not None), D(0)) / D(5) if row["prev_values_ready"] else None
+        window = data[max(0, n - 9):n]
+        lo, hi = min(x["low"] for x in window), max(x["high"] for x in window)
+        rsv = D(50) if hi == lo else (row["close"] - lo) / (hi - lo) * D(100)
+        if n == 9:
+            k = (D(2) * D(50) + rsv) / D(3)
+            d = (D(2) * D(50) + k) / D(3)
+        elif n > 9:
+            k = (D(2) * k + rsv) / D(3)
+            d = (D(2) * d + k) / D(3)
+        row["k"], row["d"] = (k, d) if n >= 9 else (None, None)
+        if n >= 2:
+            change = row["close"] - previous["close"]
+            row["gain"], row["loss"] = max(change, D(0)), max(-change, D(0))
+        if n == 15:
+            avg_gain = sum((x["gain"] for x in data[1:15]), D(0)) / D(14)
+            avg_loss = sum((x["loss"] for x in data[1:15]), D(0)) / D(14)
+        elif n > 15:
+            avg_gain = (avg_gain * D(13) + row["gain"]) / D(14)
+            avg_loss = (avg_loss * D(13) + row["loss"]) / D(14)
+        if n >= 15:
+            row["rsi"] = D(100) if avg_loss == 0 and avg_gain > 0 else D(50) if avg_loss == 0 else D(100) - D(100) / (D(1) + avg_gain / avg_loss)
+        else:
+            row["rsi"] = None
+        def direction(ready, positive, negative):
+            return "資料不足" if not ready else "偏多" if positive else "偏空" if negative else "中性"
+        row["threshold_margins"] = []
+        if n >= 5: row["threshold_margins"].append(row["close"] - row["ma5"])
+        if n >= 20: row["threshold_margins"].append(row["ma5"] - row["ma20"])
+        if n >= 6: row["threshold_margins"].append(row["ma5"] - row["ma5_prev"])
+        if n >= 6 and row["value"] is not None and row["prev_values_ready"]:
+            row["threshold_margins"].extend([row["close"] - row["prev_close"], row["value"] - row["avg5"]])
+        if n >= 9: row["threshold_margins"].extend([row["k"] - row["d"], row["k"] - D(80), row["k"] - D(20)])
+        if n >= 15: row["threshold_margins"].extend([row["rsi"] - D(50), row["rsi"] - D(70), row["rsi"] - D(30)])
+        row["readings"] = [
+            direction(n >= 5, row["close"] > row["ma5"], row["close"] < row["ma5"]),
+            direction(n >= 20, row["ma5"] > row["ma20"], row["ma5"] < row["ma20"]),
+            direction(n >= 6, row["ma5_prev"] is not None and row["ma5"] > row["ma5_prev"], row["ma5_prev"] is not None and row["ma5"] < row["ma5_prev"]),
+            direction(n >= 6 and row["value"] is not None and row["prev_values_ready"], row["prev_close"] is not None and row["close"] > row["prev_close"] and row["value"] is not None and row["avg5"] is not None and row["value"] > row["avg5"], row["prev_close"] is not None and row["close"] < row["prev_close"] and row["value"] is not None and row["avg5"] is not None and row["value"] > row["avg5"]),
+            direction(n >= 9, row["k"] is not None and row["k"] > row["d"] and row["k"] < D(80), row["k"] is not None and row["k"] < row["d"] and row["k"] > D(20)),
+            direction(n >= 15, row["rsi"] is not None and D(50) < row["rsi"] <= D(70), row["rsi"] is not None and D(30) <= row["rsi"] < D(50)),
+        ]
+    def rate(hits, count):
+        return f"{(D(100) * hits / count).quantize(D('1'), rounding=ROUND_HALF_UP)}% (n={count})" if count >= 30 else f"樣本不足 (n={count})"
+    pairs = data[:-1]
+    up = sum(x["close"] < y["close"] for x, y in zip(data, data[1:]))
+    down = sum(x["close"] > y["close"] for x, y in zip(data, data[1:]))
+    total = len(pairs)
+    baseline_bull = f"上漲日 {rate(up, total)}" if total >= 30 else f"樣本不足 (n={total})"
+    baseline_bear = f"下跌日 {rate(down, total)}" if total >= 30 else f"樣本不足 (n={total})"
+    latest = data[-1]["readings"] if data else ["資料不足"] * 6
+    bull_today = latest.count("偏多"); bear_today = latest.count("偏空"); neutral_today = latest.count("中性")
+    result = [["合計", f"{bull_today} 多 / {bear_today} 空 / {neutral_today} 中性", baseline_bull, baseline_bear]]
+    counts = []
+    for i, name in enumerate(SIGNAL_NAMES):
+        bulls = [x for x in pairs if x["readings"][i] == "偏多"]
+        bears = [x for x in pairs if x["readings"][i] == "偏空"]
+        bull_hits = sum(x["close"] < data[x["n"]]["close"] for x in bulls)
+        bear_hits = sum(x["close"] > data[x["n"]]["close"] for x in bears)
+        counts.append((len(bulls), bull_hits, len(bears), bear_hits))
+        reading = latest[i] if data else "資料不足"
+        result.append([name, reading, rate(bull_hits, len(bulls)), rate(bear_hits, len(bears))])
+    return result, counts, [(row["n"], abs(value)) for row in data for value in row["threshold_margins"]]
+
+
+def scorecard_fixture(jitter_seed=102):
+    rows = []
+    close = Decimal("1000.00")
+    changes = [Decimal("0.60") if (i // 10) % 2 == 0 else Decimal("-0.60") for i in range(200)]
+    for i in range(220):
+        close += changes[i] if i < 200 else Decimal("0")
+        c = close.quantize(Decimal("0.01"))
+        rows.append({"trade_date": datetime.date(2020, 1, 1) + datetime.timedelta(days=i), "close": c,
+                     "high": (c + Decimal("1.37") + Decimal(i % 3) / 10).quantize(Decimal("0.01")),
+                     "low": (c - Decimal("1.13") - Decimal(i % 4) / 10).quantize(Decimal("0.01")),
+                     "value": 100000 + (i * 7919) % 70000})
+    # An irregular rising tail keeps all newest readings directional without forcing RSI to 100.
+    tail = ["0.21", "0.43", "0.57", "0.32", "-0.61", "0.46", "0.53", "0.24", "-0.52", "0.67",
+            "0.38", "0.44", "-0.73", "0.56", "0.31", "0.42", "-0.54", "0.63", "0.47", "0.34"]
+    for i in range(200, 220):
+        c = rows[i - 1]["close"] + Decimal(tail[i - 200])
+        rows[i]["close"] = c.quantize(Decimal("0.01"))
+        rows[i]["high"] = (rows[i]["close"] + Decimal("1.50")).quantize(Decimal("0.01"))
+        rows[i]["low"] = (rows[i]["close"] - Decimal("1.20")).quantize(Decimal("0.01"))
+        rows[i]["value"] = 300000 + i * 100
+    jitter = random.Random(jitter_seed)
+    for i in range(5, 200):
+        rows[i]["close"] += Decimal(jitter.randrange(-100, 101)) / Decimal(100)
+        rows[i]["high"] = max(rows[i]["high"], rows[i]["close"] + Decimal("1.57"))
+        rows[i]["low"] = min(rows[i]["low"], rows[i]["close"] - Decimal("1.63"))
+    return rows
+
+
+def scorecard_case_rows(kind):
+    if kind == "flat":
+        rows = [{"trade_date": datetime.date(2021, 1, 1) + datetime.timedelta(days=i), "close": Decimal(100 + i),
+                 "high": Decimal(102 + i), "low": Decimal(99 + i), "value": 100000 + i} for i in range(15)]
+        for i in range(9):
+            rows.append({"trade_date": datetime.date(2021, 1, 16) + datetime.timedelta(days=i), "close": Decimal(114),
+                         "high": Decimal(114), "low": Decimal(114), "value": 120000 + i})
+        return rows
+    if kind == "rising":
+        return [{"trade_date": datetime.date(2022, 1, 1) + datetime.timedelta(days=i), "close": Decimal(100 + i),
+                 "high": Decimal(102 + i), "low": Decimal(99 + i), "value": 100000 + i} for i in range(30)]
+    rows = scorecard_fixture()
+    if kind == "latest_value_null":
+        rows[-1]["value"] = None
+    elif kind == "lagged_value_null":
+        rows[-8]["value"] = None
+    return rows
+
+
+def test_scorecard_decimal_reference_fixture_properties():
+    rows = scorecard_fixture()
+    expected, counts, margins = scorecard_reference(rows)
+    assert len(rows) == 220 and all(row["close"].as_tuple().exponent == -2 and row["high"].as_tuple().exponent == -2 and row["low"].as_tuple().exponent == -2 for row in rows)
+    assert all(bull_n >= 30 and bear_n >= 30 for bull_n, _, bear_n, _ in counts)
+    assert all(row[1] not in ("中性", "資料不足") for row in expected[1:])
+    assert any((Decimal(hits) * 100 / Decimal(n)) % 1 == Decimal("0.5")
+               for bull_n, hits, bear_n, bear_hits in counts
+               for n, hits in ((bull_n, hits), (bear_n, bear_hits)) if n >= 30)
+    assert all(margin >= Decimal("0.000001") for _, margin in margins)
+    assert len(expected) == 7 and all(len(row) == 4 for row in expected)
+
+
+def test_scorecard_reference_hand_case_literals():
+    zero, *_ = scorecard_reference([])
+    assert zero == [["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=0)", "樣本不足 (n=0)"]] + [[name, "資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in SIGNAL_NAMES]
+    four, *_ = scorecard_reference(scorecard_fixture()[:4])
+    assert four[0] == ["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=3)", "樣本不足 (n=3)"]
+    assert all(row[1:] == ["資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for row in four[1:])
+    eight, *_ = scorecard_reference(scorecard_fixture()[:8])
+    assert [row[1] for row in eight[1:]] == ["偏多", "資料不足", "偏多", "偏多", "資料不足", "資料不足"]
+    boundary = None
+    for n in range(5, 221):
+        output, counts, _ = scorecard_reference(scorecard_fixture()[:n])
+        if counts[0][0] == 29 and n < 220:
+            following, next_counts, _ = scorecard_reference(scorecard_fixture()[:n + 1])
+            if next_counts[0][0] == 30:
+                boundary = (output[1][2], following[1][2])
+                break
+    assert boundary == ("樣本不足 (n=29)", "63% (n=30)")
+    flat, *_ = scorecard_reference(scorecard_case_rows("flat"))
+    assert all(row["high"] == row["low"] == row["close"] for row in scorecard_case_rows("flat")[-9:])
+    assert flat[5][1] == "偏空"
+    rising, *_ = scorecard_reference(scorecard_case_rows("rising"))
+    rising_closes = [row["close"] for row in scorecard_case_rows("rising")]
+    gains = [max(b - a, Decimal(0)) for a, b in zip(rising_closes, rising_closes[1:])]
+    losses = [max(a - b, Decimal(0)) for a, b in zip(rising_closes, rising_closes[1:])]
+    avg_gain, avg_loss = sum(gains[:14]) / Decimal(14), sum(losses[:14]) / Decimal(14)
+    rsi = Decimal(100) if avg_loss == 0 and avg_gain > 0 else Decimal(50) if avg_loss == 0 else Decimal(100) - Decimal(100) / (Decimal(1) + avg_gain / avg_loss)
+    assert rsi == Decimal(100)
+    assert rising[6][1] == "中性"
+    assert scorecard_case_rows("latest_value_null")[-1]["value"] is None
+    lagged = scorecard_case_rows("lagged_value_null")
+    lagged_out, *_ = scorecard_reference(lagged)
+    for i in range(len(lagged) - 8, len(lagged) - 2):
+        prefix, *_ = scorecard_reference(lagged[:i + 1])
+        assert prefix[4][1] == "資料不足"
+    assert lagged_out[4][1] == "偏多"
+
+
+def replace_scorecard_rows(psql_args, cwd, rows):
+    subprocess.run([*psql_args, "-c", "DELETE FROM index_bar WHERE code = 'TAIEX'"], cwd=cwd, check=True, capture_output=True, text=True)
+    if not rows:
+        return
+    values = []
+    for row in rows:
+        day = row["trade_date"].isoformat() if isinstance(row["trade_date"], datetime.date) else str(row["trade_date"])
+        close = Decimal(str(row["close"])).quantize(Decimal("0.01"))
+        high = Decimal(str(row["high"])).quantize(Decimal("0.01"))
+        low = Decimal(str(row["low"])).quantize(Decimal("0.01"))
+        turnover = "NULL" if row["value"] is None else str(row["value"])
+        values.append(f"('TAIEX','{day}',{close},{high},{low},{close},NULL,{turnover},NULL,'test')")
+    statement = "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + ",".join(values)
+    subprocess.run([*psql_args, "-c", statement], cwd=cwd, check=True, capture_output=True, text=True)
 
 
 def test_sql_upserts_are_idempotent(tmp_path):
@@ -153,7 +355,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         "trend_tile": next(p for p in panels if p.get("id") == 11)["targets"][0]["rawSql"],
     }
     taiex_shared = json.loads((root / "dashboards/tw-stock-taiex.json").read_text(encoding="utf-8"))
-    ma5_queries = {p["id"]: p["targets"][0]["rawSql"] for p in taiex_shared["panels"] if p["id"] in (3, 4)}
+    ma5_queries = {p["id"]: p["targets"][0]["rawSql"] for p in taiex_shared["panels"] if p["id"] in (3, 4, 5)}
     for name, query in sql_queries.items():
         if name != "trend_tile":
             query = query.replace("${code:sqlstring}", "'2330'")
@@ -174,6 +376,8 @@ def test_dashboard_sql_against_postgres(tmp_path):
         started = True
         psql_args = [psql, "-v", "ON_ERROR_STOP=1", "-h", str(sockdir), "-p", str(port), "-U", "postgres", "-d", "postgres"]
         subprocess.run([*psql_args, "-f", str(root / "sql/schema.sql")], cwd=tmp_path, check=True, capture_output=True, text=True)
+        role_env = {**os.environ, "GRAFANA_RO_PASSWORD": "scorecard-reader-secret"}
+        subprocess.run([*psql_args, "-f", str(root / "sql/roles.sql")], cwd=tmp_path, env=role_env, check=True, capture_output=True, text=True)
 
         dates = [f"2026-11-{day:02d}" for day in range(3, 19) if __import__("datetime").date(2026, 11, day).weekday() < 5]
         closes = [100, 102, 101, 103, 105, 104, 106, 108, 107, 109, 111, 110]
@@ -406,6 +610,72 @@ def test_dashboard_sql_against_postgres(tmp_path):
         subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('OTHER','%s',1,1,1,1,1,1,1,'test')" % ignored_date.isoformat()], cwd=tmp_path, check=True, capture_output=True, text=True)
         ignored_rows = query_rows(ma5_queries[4])
         assert len(ignored_rows) == 10 and ignored_rows[0][0] == ma5_cases[3][0][-1].isoformat()
+        readonly_args = [psql, "-v", "ON_ERROR_STOP=1", "-h", str(sockdir), "-p", str(port), "-U", "grafana_ro", "-d", "postgres", "-At", "-F", "|"]
+        scorecard_sql = ma5_queries[5]
+        def run_scorecard(query_args):
+            result = subprocess.run([*query_args, "-c", scorecard_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
+            return [line.split("|") for line in result.stdout.splitlines()]
+        def compare_scorecard(case_name, case_rows):
+            replace_scorecard_rows(psql_args, tmp_path, case_rows)
+            actual = run_scorecard([*psql_args, "-At", "-F", "|"])
+            expected, _, _ = scorecard_reference(case_rows)
+            assert actual == expected, f"{case_name}: expected {expected!r}, got {actual!r}"
+            assert len(actual) == 7 and all(len(row) == 4 for row in actual)
+            return actual
+
+        main_rows = scorecard_fixture()
+        main_output = compare_scorecard("main fixture", main_rows)
+        owner_scorecard = run_scorecard([*psql_args, "-At", "-F", "|"])
+        reader_scorecard = run_scorecard(readonly_args)
+        assert owner_scorecard == reader_scorecard == main_output
+        cases = [
+            ("zero rows", []),
+            ("four rows", scorecard_fixture()[:4]),
+            ("eight rows", scorecard_fixture()[:8]),
+            ("flat stretch", scorecard_case_rows("flat")),
+            ("all rising", scorecard_case_rows("rising")),
+            ("latest turnover null", scorecard_case_rows("latest_value_null")),
+            ("lagged turnover null", scorecard_case_rows("lagged_value_null")),
+        ]
+        for case_name, case_rows in cases:
+            actual = compare_scorecard(case_name, case_rows)
+            if case_name == "zero rows":
+                assert actual == [["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=0)", "樣本不足 (n=0)"]] + [[name, "資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in SIGNAL_NAMES]
+            elif case_name == "four rows":
+                assert actual[0] == ["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=3)", "樣本不足 (n=3)"]
+                assert all(row[1] == "資料不足" and row[2:] == ["樣本不足 (n=0)", "樣本不足 (n=0)"] for row in actual[1:])
+            elif case_name == "eight rows":
+                assert [row[1] for row in actual[1:]] == ["偏多", "資料不足", "偏多", "偏多", "資料不足", "資料不足"]
+            elif case_name == "flat stretch":
+                assert actual[5][1] == "偏空"
+            elif case_name == "all rising":
+                assert actual[6][1] == "中性"
+            elif case_name == "latest turnover null":
+                baseline = compare_scorecard("latest turnover null baseline", scorecard_fixture())
+                assert actual[4][1] == "資料不足"
+                assert [actual[i][1] for i in (1, 2, 3, 5, 6)] == [baseline[i][1] for i in (1, 2, 3, 5, 6)]
+                assert actual[0][1] == "5 多 / 0 空 / 0 中性"
+                assert baseline[0][1] == "6 多 / 0 空 / 0 中性"
+            elif case_name == "lagged turnover null":
+                for index in range(len(case_rows) - 8, len(case_rows) - 2):
+                    prefix = compare_scorecard(f"lagged null prefix {index + 1}", case_rows[:index + 1])
+                    assert prefix[4][1] == "資料不足"
+                expected_counts = scorecard_reference(scorecard_fixture())[1][3]
+                null_counts = scorecard_reference(case_rows)[1][3]
+                assert null_counts[0] < expected_counts[0] and null_counts[2] < expected_counts[2]
+
+        boundary_rows = scorecard_fixture()
+        for n in range(5, len(boundary_rows)):
+            _, counts, _ = scorecard_reference(boundary_rows[:n])
+            if counts[0][0] == 29:
+                _, next_counts, _ = scorecard_reference(boundary_rows[:n + 1])
+                if next_counts[0][0] == 30:
+                    first = compare_scorecard("bull_n 29 boundary", boundary_rows[:n])
+                    second = compare_scorecard("bull_n 30 boundary", boundary_rows[:n + 1])
+                    assert first[1][2] == "樣本不足 (n=29)" and second[1][2] == "63% (n=30)"
+                    break
+        else:
+            pytest.fail("main fixture has no 29-to-30 bull_n boundary")
 
     finally:
         if started:

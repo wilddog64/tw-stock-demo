@@ -1,7 +1,7 @@
 {
   "uid": "tw-stock-taiex",
   "title": "加權指數 TAIEX — delayed data for demonstration",
-  "description": "TAIEX daily K-line, turnover and an MA5 trend signal. Delayed data; demo, not investment advice.",
+  "description": "TAIEX daily K-line, turnover, an MA5 trend signal and six signals with past hit rates. Delayed data; demo, not investment advice.",
   "time": {
     "from": "now-6M",
     "to": "now"
@@ -314,6 +314,131 @@
         "y": 15,
         "w": 16,
         "h": 11
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "多空訊號與過去準確率 (加權指數) — 僅供參考",
+          "description": "過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD (9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。過去準確率 = 該訊號出現後，下一個交易日收盤真的上漲（偏多）或下跌（偏空）的比例，n = 計入天數，每邊至少 30 天才顯示。合計列的上漲日／下跌日是同期大盤本身的漲跌比例，可作比較基準。Past statistics, not a forecast. Demo, not investment advice.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "tw-stock-pg"
+      },
+      "targets": [
+        {
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH RECURSIVE base AS (\n SELECT trade_date, open, high, low, close, value,\n row_number() OVER (ORDER BY trade_date)::bigint AS n,\n avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW) AS ma5,\n avg(close) OVER (ORDER BY trade_date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20,\n avg(value) OVER (ORDER BY trade_date ROWS BETWEEN 5 PRECEDING AND 1 PRECEDING) AS avg5,\n count(value) OVER (ORDER BY trade_date ROWS BETWEEN 5 PRECEDING AND 1 PRECEDING) AS prev_values,\n min(low) OVER (ORDER BY trade_date ROWS BETWEEN 8 PRECEDING AND CURRENT ROW) AS min9,\n max(high) OVER (ORDER BY trade_date ROWS BETWEEN 8 PRECEDING AND CURRENT ROW) AS max9,\n lag(close) OVER (ORDER BY trade_date) AS prev_close,\n row_number() OVER (ORDER BY trade_date) AS rn\n FROM index_bar WHERE code = 'TAIEX'\n), rsvs AS (\n SELECT *, CASE WHEN max9=min9 THEN 50::numeric ELSE (close-min9)/(max9-min9)*100::numeric END AS rsv FROM base\n), rec AS (\n SELECT r.n,r.trade_date,r.close,r.value,r.ma5,r.ma20,r.avg5,r.prev_values,r.prev_close,r.rsv,\n ((2::numeric*50+r.rsv)/3) AS k, ((2::numeric*50+((2::numeric*50+r.rsv)/3))/3) AS d,\n NULL::numeric AS ag,NULL::numeric AS al\n FROM rsvs r WHERE n=9\n UNION ALL\n SELECT x.n,x.trade_date,x.close,x.value,x.ma5,x.ma20,x.avg5,x.prev_values,x.prev_close,x.rsv,\n (2::numeric*c.k+x.rsv)/3,(2::numeric*c.d+(2::numeric*c.k+x.rsv)/3)/3,\n CASE WHEN x.n=15 THEN (SELECT avg(greatest(z.close-z.prev_close,0::numeric)) FROM rsvs z WHERE z.n BETWEEN 2 AND 15) ELSE (c.ag*13+greatest(x.close-x.prev_close,0::numeric))/14 END,\n CASE WHEN x.n=15 THEN (SELECT avg(greatest(z.prev_close-z.close,0::numeric)) FROM rsvs z WHERE z.n BETWEEN 2 AND 15) ELSE (c.al*13+greatest(x.prev_close-x.close,0::numeric))/14 END\n FROM rec c JOIN rsvs x ON x.n=c.n+1\n), allrows AS (\n SELECT b.*,rec.k,rec.d,rec.ag,rec.al,\n CASE WHEN rec.al=0 AND rec.ag>0 THEN 100::numeric WHEN rec.al=0 AND rec.ag=0 THEN 50::numeric WHEN rec.al IS NOT NULL THEN 100::numeric-100::numeric/(1+rec.ag/rec.al) END AS rsi,\n lag(b.ma5) OVER (ORDER BY b.n) AS ma5_prev\n FROM base b LEFT JOIN rec USING(n)\n), sig AS (\n SELECT a.*,\n ARRAY[\n CASE WHEN n<5 THEN '資料不足' WHEN close>ma5 THEN '偏多' WHEN close<ma5 THEN '偏空' ELSE '中性' END,\n CASE WHEN n<20 THEN '資料不足' WHEN ma5>ma20 THEN '偏多' WHEN ma5<ma20 THEN '偏空' ELSE '中性' END,\n CASE WHEN n<6 THEN '資料不足' WHEN ma5>ma5_prev THEN '偏多' WHEN ma5<ma5_prev THEN '偏空' ELSE '中性' END,\n CASE WHEN n<6 OR value IS NULL OR prev_values<>5 THEN '資料不足' WHEN close>prev_close AND value>avg5 THEN '偏多' WHEN close<prev_close AND value>avg5 THEN '偏空' ELSE '中性' END,\n CASE WHEN n<9 THEN '資料不足' WHEN k>d AND k<80 THEN '偏多' WHEN k<d AND k>20 THEN '偏空' ELSE '中性' END,\n CASE WHEN n<15 THEN '資料不足' WHEN rsi>50 AND rsi<=70 THEN '偏多' WHEN rsi>=30 AND rsi<50 THEN '偏空' ELSE '中性' END\n ] AS readings FROM allrows a\n), pairs AS (SELECT s.*,lead(close) OVER(ORDER BY n) next_close FROM sig s), nums AS (\n SELECT i, count(*) FILTER(WHERE readings[i]='偏多') bull_n,\n count(*) FILTER(WHERE readings[i]='偏多' AND next_close>close) bull_hit,\n count(*) FILTER(WHERE readings[i]='偏空') bear_n,\n count(*) FILTER(WHERE readings[i]='偏空' AND next_close<close) bear_hit\n FROM pairs CROSS JOIN generate_series(1,6) AS gs(i) WHERE next_close IS NOT NULL GROUP BY i\n), total AS (SELECT count(*) n,count(*) FILTER(WHERE next_close>close) up,count(*) FILTER(WHERE next_close<close) down FROM pairs WHERE next_close IS NOT NULL), today AS (SELECT (SELECT readings FROM sig ORDER BY n DESC LIMIT 1) AS readings), output AS (\n SELECT 0 sort_key,'合計'::text signal,\n coalesce((SELECT count(*) FILTER(WHERE v='偏多') FROM today CROSS JOIN unnest(readings) v),0)::text||' 多 / '||coalesce((SELECT count(*) FILTER(WHERE v='偏空') FROM today CROSS JOIN unnest(readings) v),0)::text||' 空 / '||coalesce((SELECT count(*) FILTER(WHERE v='中性') FROM today CROSS JOIN unnest(readings) v),0)::text||' 中性' reading,\n CASE WHEN total.n<30 THEN '樣本不足 (n='||total.n||')' ELSE '上漲日 '||round(100.0*total.up/total.n)::text||'% (n='||total.n||')' END bull_rate,\n CASE WHEN total.n<30 THEN '樣本不足 (n='||total.n||')' ELSE '下跌日 '||round(100.0*total.down/total.n)::text||'% (n='||total.n||')' END bear_rate FROM total\n UNION ALL\n SELECT names.i, names.name,coalesce(today.readings[names.i],'資料不足'),\n CASE WHEN coalesce(nums.bull_n,0)<30 THEN '樣本不足 (n='||coalesce(nums.bull_n,0)||')' ELSE round(100.0*nums.bull_hit/nums.bull_n)::text||'% (n='||nums.bull_n||')' END,\n CASE WHEN coalesce(nums.bear_n,0)<30 THEN '樣本不足 (n='||coalesce(nums.bear_n,0)||')' ELSE round(100.0*nums.bear_hit/nums.bear_n)::text||'% (n='||nums.bear_n||')' END\n FROM (VALUES (1,'收盤 vs MA5'),(2,'MA5 vs MA20'),(3,'MA5 方向'),(4,'價量配合'),(5,'KD (9,3,3)'),(6,'RSI (14)')) names(i,name) LEFT JOIN nums USING(i) CROSS JOIN today\n) SELECT signal,reading,bull_rate,bear_rate FROM output ORDER BY sort_key",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "tw-stock-pg"
+          },
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "signal"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "訊號"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reading"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "今日"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "偏多": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "偏空": {
+                        "color": "green",
+                        "index": 1
+                      },
+                      "中性": {
+                        "color": "gray",
+                        "index": 2
+                      },
+                      "資料不足": {
+                        "color": "transparent",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bull_rate"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "過去偏多準確率"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bear_rate"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "過去偏空準確率"
+              }
+            ]
+          }
+        ]
       }
     }
   ]
