@@ -221,7 +221,7 @@ def test_dashboard_v004a_features():
     assert panels[6]["fieldConfig"]["defaults"]["mappings"][0]["options"] == {"0": {"text": "Closed", "color": "gray"}, "1": {"text": "Open", "color": "red"}}
     assert "AS __text" in d["templating"]["list"][0]["query"] and "AS __value" in d["templating"]["list"][0]["query"]
 
-    expected_grid = {8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":6},1:{"x":0,"y":14,"w":16,"h":9},7:{"x":0,"y":23,"w":16,"h":6},2:{"x":16,"y":14,"w":8,"h":15},3:{"x":0,"y":29,"w":8,"h":12},4:{"x":8,"y":29,"w":6,"h":5},5:{"x":14,"y":29,"w":6,"h":5},6:{"x":20,"y":29,"w":4,"h":5},11:{"x":8,"y":34,"w":16,"h":7},10:{"x":0,"y":41,"w":24,"h":15}}
+    expected_grid = {8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":6},1:{"x":0,"y":14,"w":16,"h":9},7:{"x":0,"y":23,"w":16,"h":6},2:{"x":16,"y":14,"w":8,"h":15},3:{"x":0,"y":29,"w":8,"h":12},4:{"x":8,"y":29,"w":6,"h":5},5:{"x":14,"y":29,"w":6,"h":5},6:{"x":20,"y":29,"w":4,"h":5},11:{"x":8,"y":34,"w":16,"h":3},10:{"x":0,"y":41,"w":24,"h":15}}
     for panel_id, grid in expected_grid.items():
         assert panels[panel_id]["gridPos"] == grid
     assert _disjoint(d["panels"])
@@ -317,7 +317,7 @@ def test_dashboard_v009_trend():
     assert tile["type"]=="stat" and tile["targets"][0]["rawSql"]==TREND_TILE_SQL
     assert tile["fieldConfig"]=={"defaults":{"mappings":SIGNAL_MAPPINGS},"overrides":[]}
     assert tile["options"]=={"reduceOptions":{"values":False,"calcs":["lastNotNull"],"fields":"/^signal$/"},"textMode":"value","colorMode":"background","graphMode":"none","justifyMode":"center"}
-    assert tile["gridPos"]=={"x":8,"y":34,"w":16,"h":7} and tile["title"]=="均線趨勢 ${code:text}"
+    assert tile["gridPos"]=={"x":8,"y":34,"w":16,"h":3} and tile["title"]=="均線趨勢 ${code:text}"
     assert tile["description"]=="The selected stock's MA20 signal: 偏多 = price above a rising MA20, 偏空 = price below a falling MA20, otherwise 整理; needs 25 bars. Demo, not investment advice."
     assert all("not investment advice" in p["description"] for p in (table,tile))
     assert "unit" not in json.dumps([table["fieldConfig"],tile["fieldConfig"]])
