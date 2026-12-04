@@ -59,11 +59,11 @@ bare code before then. Postgres panels quote the selected value with `${code:sql
 | Volume (張) | Business Charts / ECharts bars | `daily_bar`; in 張 (1,000 shares), red on up days, green on down days, with flat days counted as up; 4–7 even y-axis labels (for example 45,000) |
 | Period high/low | K-line markers | The K-line script marks the earliest period high and low in the visible range. |
 | Institutional net flows | time series (bars) | `inst_flow`: foreign, trust, dealer; numbers with thousands separators in the viewer's browser locale (for example 45,000,000) |
-| Valuation | table | Latest `valuation` row for every code, labelled `code name` from `ticker` (as the picker), date only, independent of the picker; headers Code, Date, P/E, Dividend yield (shown in %), P/B |
+| Valuation | table | Latest `valuation` row for every code, labelled `code name` from `ticker` (as the picker), date as MM/DD, independent of the picker; headers Code, Date, P/E, Yield (shown in %), P/B |
 | Last price | stat | Instant query: newest `tw_stock_last_price` sample per code within the last 3 days, merged across poller pods; shown in NT$ |
 | Change percent | stat | Instant query: newest `tw_stock_change_percent` sample per code within the last 3 days, merged across poller pods; green below 0, red above 0, neutral text colour at exactly 0 (unchanged) |
 | Market open | stat | `tw_stock_market_open` (Open / Closed) |
-| 均線趨勢 (MA20) | table | All stored stock bars plus TAIEX (first); compares close with the unrounded 20-bar average and compares MA20 with 5 trading days earlier. Signals need 25 bars: 偏多 above a rising MA20, 偏空 below a falling MA20, otherwise 整理; fewer bars show 資料不足. A code removed from `STOCKDEMO_TICKERS` keeps a stale row, visible by its Date. |
+| 均線趨勢 (MA20) | table | All stored stock bars plus TAIEX (first); compares close with the unrounded 20-bar average and compares MA20 with 5 trading days earlier. Signals need 25 bars: 偏多 above a rising MA20, 偏空 below a falling MA20, otherwise 整理; fewer bars show 資料不足. The Date column shows MM/DD; Code stays in view while the table scrolls sideways on a phone. A code removed from `STOCKDEMO_TICKERS` keeps a stale row, visible by its Date. |
 | 均線趨勢 ${code:text} | stat | Selected stock MA20 signal using the same 25-bar rule. |
 
 
@@ -78,5 +78,5 @@ Datasources are referenced by uid only: `tw-stock-pg` (Postgres) and `prometheus
 | 1 | TAIEX daily K-line from `index_bar` |
 | 2 | TAIEX turnover from `index_bar` (may lag one daily run) |
 | 3 | Five-line MA5 explanation over stored TAIEX rows: signal, price vs MA5, MA5 direction and moved-out close, reason, and matching-case history; distinguishes 偏多, 偏空, 回檔, 反彈, and 不明 |
-| 4 | Ten latest stored trading days with MA5 readings |
-| 5 | Six TAIEX signals plus 整理（回檔） and 整理（反彈） rows, with historical next-day hit rates in 隔日上漲 / 隔日下跌 columns that wrap on narrow screens. MA5 uses 5 closes; MA20 uses 20; direction compares consecutive MA5 values; price/volume compares today's turnover with the prior five-day mean; KD uses the 9-row stochastic range with 3-period smoothing; RSI uses Wilder's 14-period method. Each side displays a rate only after 30 counted days; the 合計 row shows the market baseline. |
+| 4 | Ten latest stored trading days with MA5 readings; dates as MM/DD; the date stays in view on a phone |
+| 5 | Six TAIEX signals plus 整理（回檔） and 整理（反彈） rows, with historical next-day hit rates in 隔日上漲 / 隔日下跌 columns that wrap on narrow screens. MA5 uses 5 closes; MA20 uses 20; direction compares consecutive MA5 values; price/volume compares today's turnover with the prior five-day mean; KD(9,3,3) uses the 9-row stochastic range with 3-period smoothing; RSI uses Wilder's 14-period method. Each side displays a rate only after 30 counted days; the 合計 row shows the market baseline. |

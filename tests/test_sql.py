@@ -14,7 +14,7 @@ import pytest
 
 
 getcontext().prec = 28
-SIGNAL_NAMES = ["收盤 vs MA5", "MA5 vs MA20", "MA5 方向", "價量配合", "KD (9,3,3)", "RSI (14)"]
+SIGNAL_NAMES = ["收盤 vs MA5", "MA5 vs MA20", "MA5 方向", "價量配合", "KD(9,3,3)", "RSI (14)"]
 MA5_ITEMS = ("訊號", "價格", "均線", "原因", "過去")
 
 
@@ -660,7 +660,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         ticker_sql = "('2330','台積電','tse'),('0050','0050','tse')"
         subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + rows_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO ticker (code,name,market) VALUES " + ticker_sql], cwd=tmp_path, check=True, capture_output=True, text=True)
-        subprocess.run([*psql_args, "-c", "INSERT INTO valuation (code,trade_date,pe,dividend_yield,pb) VALUES ('2330','2026-11-27',22.0,1.0,8.0),('2330','2026-11-28',23.2,0.96,8.45),('2317','2026-11-28',13.8,3.15,1.62),('0050','2026-11-28',NULL,3.5,NULL)"], cwd=tmp_path, check=True, capture_output=True, text=True)
+        subprocess.run([*psql_args, "-c", "INSERT INTO valuation (code,trade_date,pe,dividend_yield,pb) VALUES ('2330','2026-11-27',22.0,1.0,8.0),('2330','2026-11-28',23.2,0.96,8.45),('2317','2026-11-28',13.8,3.15,1.62),('2317','2025-12-31',99.9,9.9,9.9),('0050','2026-11-28',NULL,3.5,NULL)"], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','2026-09-30',90,91,89,90,1,900000000000,1,'twse'),('TAIEX','2026-11-03',100,112,99,110,1,800000000000,1,'twse'),('TAIEX','2026-11-04',110,111,99,100,1,500000000000,1,'twse'),('TAIEX','2026-11-05',100,101,99,100,1,300000000000,1,'twse'),('TAIEX','2026-11-06',100,106,99,105,NULL,NULL,NULL,'twse'),('TAIEX','2026-12-01',120,121,119,120,1,1200000000000,1,'twse')"], cwd=tmp_path, check=True, capture_output=True, text=True)
 
         def query_rows(query):
@@ -698,7 +698,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
                 assert Decimal(up) == Decimal(1000 + index) / Decimal(1000) and down == ""
 
         assert query_rows(sql_queries["picker"]) == [["0050", "0050"], ["2330 台積電", "2330"]]
-        assert query_rows(sql_queries["valuation"]) == [["0050", "2026-11-28", "", "3.5", ""], ["2317", "2026-11-28", "13.8", "3.15", "1.62"], ["2330 台積電", "2026-11-28", "23.2", "0.96", "8.45"]]
+        assert query_rows(sql_queries["valuation"]) == [["0050", "11/28", "", "3.5", ""], ["2317", "11/28", "13.8", "3.15", "1.62"], ["2330 台積電", "11/28", "23.2", "0.96", "8.45"]]
         assert query_rows("SELECT pg_typeof(trade_date) FROM (" + sql_queries["valuation"] + ") q") == [["text"], ["text"], ["text"]]
 
         taiex = query_rows(sql_queries["taiex"])
@@ -816,7 +816,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         expected_signals = {"UP":"偏多", "DN1":"偏空", "MIX":"整理", "MIXUP":"整理", "NEW":"資料不足", "B25":"偏多", "FLAT":"整理", "EQ":"整理", "EQD":"整理", "LAG5":"偏多"}
         for code, signal in expected_signals.items():
             assert trend_by_code[code][6] == signal
-            assert trend_by_code[code][1] == max(d.isoformat() for d in trend_dates[:len(trend_cases[code])])
+            assert trend_by_code[code][1] == max(trend_dates[:len(trend_cases[code])]).strftime("%m/%d")
         assert trend_by_code["MIX"][4:] == ["均線下", "往上", "整理"]
         assert trend_by_code["MIXUP"][3:] == ["112.00", "均線上", "往下", "整理"]
         assert trend_by_code["LAG5"][3:] == ["100.10", "均線上", "往上", "偏多"]
@@ -828,7 +828,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert trend_by_code["FLAT"][4:6] == ["貼近均線", "持平"]
         assert trend_by_code["EQ"][4:6] == ["貼近均線", "往上"]
         assert trend_by_code["EQD"][4:6] == ["貼近均線", "往下"]
-        assert trend_by_code["TAIEX"][1] == "2026-12-31" and trend_by_code["TAIEX"][6] == "偏多"
+        assert trend_by_code["TAIEX"][1] == "12/31" and trend_by_code["TAIEX"][6] == "偏多"
         assert Decimal(trend_by_code["UP"][3]) == average(trend_cases["UP"][-20:])
         for code, signal in {"UP":"偏多", "DN1":"偏空", "NEW":"資料不足", "B25":"偏多", "MIX":"整理", "MIXUP":"整理", "EQ":"整理", "EQD":"整理", "LAG5":"偏多"}.items():
             tile_sql = sql_queries["trend_tile"].replace("${code:sqlstring}", "'" + code + "'")
@@ -867,7 +867,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         assert lag1 == [["訊號","整理"],["價格","收盤 100 低於均線 120，偏弱"],["均線","120→120 持平：今收 100 等於移出的 2/10 收盤 100"],["原因","價格貼近均線或均線持平，方向不明"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]]
         latest_ten = query_rows(constrained_ma5(ma5_queries[4], ma5_dates, 14))
         assert len(latest_ten) == 10
-        assert [row[0] for row in latest_ten] == sorted((day.isoformat() for day in ma5_dates[-10:]), reverse=True)
+        assert [row[0] for row in latest_ten] == [d.strftime("%m/%d") for d in sorted(ma5_dates[-10:], reverse=True)]
         assert all(row[2] and row[3] and row[4] for row in latest_ten)
         assert query_rows("SELECT pg_typeof(trade_date) FROM (" + constrained_ma5(ma5_queries[4], ma5_dates, 14) + ") q LIMIT 1") == [["text"]]
 
@@ -875,7 +875,10 @@ def test_dashboard_sql_against_postgres(tmp_path):
         subprocess.run([*psql_args, "-c", "INSERT INTO daily_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('TAIEX','%s',1,1,1,1,1,1,1,'test')" % ignored_date.isoformat()], cwd=tmp_path, check=True, capture_output=True, text=True)
         subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES ('OTHER','%s',1,1,1,1,1,1,1,'test')" % ignored_date.isoformat()], cwd=tmp_path, check=True, capture_output=True, text=True)
         ignored_rows = query_rows(ma5_queries[4])
-        assert len(ignored_rows) == 10 and ignored_rows[0][0] == ma5_cases[3][0][-1].isoformat()
+        assert len(ignored_rows) == 10 and ignored_rows[0][0] == ma5_cases[3][0][-1].strftime("%m/%d")
+        new_year_rows = query_rows(constrained_ma5(ma5_queries[4], [datetime.date(2026, 12, 25), datetime.date(2030, 1, 5)], 1))
+        assert len(new_year_rows) == 10
+        assert [row[0] for row in new_year_rows] == ["01/05", "01/04", "01/03", "01/02", "01/01", "12/31", "12/30", "12/29", "12/28", "12/27"]
         readonly_args = [psql, "-v", "ON_ERROR_STOP=1", "-h", str(sockdir), "-p", str(port), "-U", "grafana_ro", "-d", "postgres", "-At", "-F", "|"]
         scorecard_sql = ma5_queries[5]
         def run_scorecard(query_args):

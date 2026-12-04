@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.17 (unreleased)
+
+- Valuation, 均線趨勢 (MA20) and 近10個交易日 work on a phone: dates as MM/DD, wrapped cells, and the two wide tables keep their first column in view. The KD row of the signal table is tall enough for its rates.
+
 ## v0.0.16 (unreleased)
 
 - Panel 5 fits a phone with shorter rate text and wrapped columns; panel 3 SQL and tests are hardened from the v0.0.15 review.
