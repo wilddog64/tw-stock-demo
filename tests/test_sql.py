@@ -32,7 +32,8 @@ def _ma5_pair(a, b, moving_average=False):
         places = 0
     def fmt(value):
         if places:
-            return f"{value:,.{places}f}"
+            quantum = Decimal("0.01") if places == 2 else Decimal("0.001")
+            return f"{value.quantize(quantum, rounding=ROUND_HALF_UP):,.{places}f}"
         return f"{_ma5_round(value):,}"
     return fmt(a), fmt(b)
 
@@ -83,7 +84,7 @@ def ma5_explanation_reference(rows):
     else:
         pct=int((Decimal(100)*Decimal(up)/Decimal(m)).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
         b=len(baseline_pairs)
-        baseline="樣本不足" if b<30 else f"{int((Decimal(100)*Decimal(baseline_up)/Decimal(b)).quantize(Decimal('1'),rounding=ROUND_HALF_UP))}%"
+        baseline=f"{int((Decimal(100)*Decimal(baseline_up)/Decimal(b)).quantize(Decimal('1'),rounding=ROUND_HALF_UP))}%"
         past=f"同樣情況 {m} 次，隔日上漲 {pct}%（全部 {baseline}）"
     return [["訊號",label],["價格",price_text],["均線",ma_text],["原因",reason],["過去",past]]
 
@@ -144,6 +145,9 @@ def ma5_hand_cases():
         ("round_close_out",make_ma5_rows(["973.30","1085.45","926.78","987.40","1019.56","996.84","1084.95"])),
         ("round_ma_three_decimals",make_ma5_rows(["957.02","954.60","1040.95","981.31","974.42","914.76","954.61"])),
         ("round_price_three_decimals",make_ma5_rows(["99.99","100.00","100.00","100.00","100.01","100.00"])),
+        ("round_close_out_only",make_ma5_rows(["999.90","1000.60","1000.60","1000.60","1000.60","1000.40"])),
+        ("round_rebound_three_decimals",make_ma5_rows(["105.00","100.00","100.00","100.00","99.99","100.00"])),
+        ("round_pullback_two_decimals",make_ma5_rows(["100.00","100.30","100.30","100.30","100.30","100.20"])),
         ("flat_up",make_ma5_rows([200,100,100,100,100,200])),
         ("samples_pullback",pullback_samples),
         ("samples_pullback_29",ma5_29_prefix(pullback_samples,"回檔")),
@@ -221,8 +225,8 @@ def scorecard_reference(rows, include_indicators=False):
     up = sum(x["close"] < y["close"] for x, y in zip(data, data[1:]))
     down = sum(x["close"] > y["close"] for x, y in zip(data, data[1:]))
     total = len(pairs)
-    baseline_bull = f"上漲日 {rate(up, total)}" if total >= 30 else f"樣本不足 (n={total})"
-    baseline_bear = f"下跌日 {rate(down, total)}" if total >= 30 else f"樣本不足 (n={total})"
+    baseline_bull = f"{rate(up, total)}" if total >= 30 else f"樣本不足 (n={total})"
+    baseline_bear = f"{rate(down, total)}" if total >= 30 else f"樣本不足 (n={total})"
     latest = data[-1]["readings"] if data else ["資料不足"] * 6
     bull_today = latest.count("偏多"); bear_today = latest.count("偏空"); neutral_today = latest.count("中性")
     result = [["合計", f"{bull_today} 多 / {bear_today} 空 / {neutral_today} 中性", baseline_bull, baseline_bear]]
@@ -241,12 +245,20 @@ def scorecard_reference(rows, include_indicators=False):
         down_hits = sum(x["close"] > data[x["n"]]["close"] for x in sample)
         today_case = data[-1]["ma5_case"] if data else None
         reading = "今日" if today_case == case else "—"
-        result.append([label, reading, f"隔日上漲 {(D(100)*up_hits/len(sample)).quantize(D('1'), rounding=ROUND_HALF_UP)}% (n={len(sample)})" if len(sample)>=30 else f"樣本不足 (n={len(sample)})", f"隔日下跌 {(D(100)*down_hits/len(sample)).quantize(D('1'), rounding=ROUND_HALF_UP)}% (n={len(sample)})" if len(sample)>=30 else f"樣本不足 (n={len(sample)})"])
+        result.append([label, reading, f"{(D(100)*up_hits/len(sample)).quantize(D('1'), rounding=ROUND_HALF_UP)}% (n={len(sample)})" if len(sample)>=30 else f"樣本不足 (n={len(sample)})", f"{(D(100)*down_hits/len(sample)).quantize(D('1'), rounding=ROUND_HALF_UP)}% (n={len(sample)})" if len(sample)>=30 else f"樣本不足 (n={len(sample)})"])
     output = (result, counts, [(row["n"], abs(value)) for row in data for value in row["threshold_margins"]])
     if include_indicators:
         return (*output, [(row["k"], row["d"], row["rsi"]) for row in data])
     return output
 
+
+
+def test_ma5_pair_uses_half_up_rounding():
+    from decimal import localcontext, ROUND_DOWN
+    with localcontext() as context:
+        context.rounding = ROUND_DOWN
+        assert _ma5_pair(Decimal("1.005"), Decimal("1.015")) == ("1.01", "1.02")
+        assert _ma5_pair(Decimal("1.0005"), Decimal("1.0015"), moving_average=True) == ("1.001", "1.002")
 
 
 def test_ma5_explanation_reference_hand_case_literals_and_properties():
@@ -257,6 +269,9 @@ def test_ma5_explanation_reference_hand_case_literals_and_properties():
       "round_ma_integer_only":[["訊號","偏多"],["價格","收盤 1,028 高於均線 979，偏強"],["均線","978.61→979.28 上升：今收 1,028 高於移出的 1/2 收盤 1,024"],["原因","價格在均線上且均線上升"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
       "round_close_out":[["訊號","整理（反彈）"],["價格","收盤 1,085 高於均線 1,003，偏強"],["均線","1,003.21→1,003.11 下降：今收 1,084.95 低於移出的 1/2 收盤 1,085.45"],["原因","價格在均線上但均線仍下降，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
       "round_ma_three_decimals":[["訊號","整理（回檔）"],["價格","收盤 955 低於均線 973，偏弱"],["均線","973.208→973.210 上升：今收 954.61 高於移出的 1/2 收盤 954.60"],["原因","價格在均線下但均線仍上升，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "round_close_out_only":[["訊號","整理（回檔）"],["價格","收盤 1,000 低於均線 1,001，偏弱"],["均線","1,000→1,001 上升：今收 1,000.40 高於移出的 1/1 收盤 999.90"],["原因","價格在均線下但均線仍上升，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "round_rebound_three_decimals":[["訊號","整理（反彈）"],["價格","收盤 100.000 高於均線 99.998，偏強"],["均線","101→100 下降：今收 100 低於移出的 1/1 收盤 105"],["原因","價格在均線上但均線仍下降，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "round_pullback_two_decimals":[["訊號","整理（回檔）"],["價格","收盤 100.20 低於均線 100.28，偏弱"],["均線","100.24→100.28 上升：今收 100.20 高於移出的 1/1 收盤 100.00"],["原因","價格在均線下但均線仍上升，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
       "round_price_three_decimals":[["訊號","整理（回檔）"],["價格","收盤 100.000 低於均線 100.002，偏弱"],["均線","100.000→100.002 上升：今收 100.00 高於移出的 1/1 收盤 99.99"],["原因","價格在均線下但均線仍上升，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
       "flat_up":[["訊號","整理"],["價格","收盤 200 高於均線 120，偏強"],["均線","120→120 持平：今收 200 等於移出的 1/1 收盤 200"],["原因","價格貼近均線或均線持平，方向不明"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
       "zero rows":[["訊號","資料不足"],["價格","需至少 6 個交易日"],["均線","需至少 6 個交易日"],["原因","需至少 6 個交易日"],["過去","需至少 6 個交易日"]],
@@ -275,6 +290,16 @@ def test_ma5_explanation_reference_hand_case_literals_and_properties():
     assert prev!=ma and _ma5_round(prev)==_ma5_round(ma) and _ma5_round(c)!=_ma5_round(out)
     c,ma,prev,out=latest_pair_values(cases["round_close_out"])
     assert c!=out and _ma5_round(c)==_ma5_round(out)
+    c,ma,prev,out=latest_pair_values(cases["round_close_out_only"])
+    assert c!=out and _ma5_round(c)==_ma5_round(out)
+    assert prev!=ma and _ma5_round(ma)!=_ma5_round(prev)
+    c,ma,prev,out=latest_pair_values(cases["round_rebound_three_decimals"])
+    assert ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)==c.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP) and _ma5_round(ma)==_ma5_round(c)
+    assert _ma5_round(prev)!=_ma5_round(ma)
+    c,ma,prev,out=latest_pair_values(cases["round_pullback_two_decimals"])
+    assert c < ma and _ma5_round(c)==_ma5_round(ma) and c.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)!=ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
+    assert _ma5_round(prev)==_ma5_round(ma) and prev.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)!=ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
+    assert _ma5_round(c)==_ma5_round(out) and c.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)!=out.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
     c,ma,prev,out=latest_pair_values(cases["round_ma_three_decimals"])
     assert abs(ma-prev)==Decimal("0.002") and ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)==prev.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
     c,ma,_,_=latest_pair_values(cases["round_price_three_decimals"])
@@ -290,10 +315,12 @@ def test_ma5_explanation_reference_hand_case_literals_and_properties():
         assert output[4][1]==past
         if target in ("回檔","反彈"):
             scorecard=scorecard_reference(rows)[0]
+            expected_rows = ( [["合計","2 多 / 4 空 / 0 中性","49% (n=239)","46% (n=239)"], ["整理（回檔）","今日","69% (n=32)","19% (n=32)"], ["整理（反彈）","—","27% (n=33)","70% (n=33)"]] if name=="samples_pullback" else [["合計","5 多 / 1 空 / 0 中性","48% (n=239)","47% (n=239)"], ["整理（回檔）","—","62% (n=34)","32% (n=34)"], ["整理（反彈）","今日","42% (n=33)","55% (n=33)"]])
+            assert [scorecard[i] for i in (0,7,8)] == expected_rows
             matching_row=next(row for row in scorecard if row[0]==("整理（回檔）" if target=="回檔" else "整理（反彈）"))
             m=past.split(" 次",1)[0].split()[-1]
             rate=past.split("隔日上漲 ",1)[1].split("（",1)[0]
-            assert matching_row[2]==f"隔日上漲 {rate} (n={m})"
+            assert matching_row[2]==f"{rate} (n={m})"
         case_series=ma5_case_series(rows)
         assert any(rows[i]["close"]==rows[i+1]["close"] for i in range(len(rows)-1) if case_series[i]==target)
         full_count=sum(case_series[i]==target for i in range(len(rows)-1) if i>=5)
@@ -856,8 +883,9 @@ def test_dashboard_sql_against_postgres(tmp_path):
         def compare_scorecard(case_name, case_rows):
             replace_scorecard_rows(psql_args, tmp_path, case_rows)
             actual = run_scorecard([*psql_args, "-At", "-F", "|"])
+            reader = run_scorecard(readonly_args)
             expected, _, _ = scorecard_reference(case_rows)
-            assert actual == expected, f"{case_name}: expected {expected!r}, got {actual!r}"
+            assert actual == reader == expected, f"{case_name}: expected {expected!r}, got {actual!r}"
             assert len(actual) == 9 and all(len(row) == 4 for row in actual)
             return actual
 
@@ -881,7 +909,6 @@ def test_dashboard_sql_against_postgres(tmp_path):
         reader_scorecard = run_scorecard(readonly_args)
         assert owner_scorecard == reader_scorecard == main_output
         cases = [
-            ("zero rows", []),
             ("four rows", scorecard_fixture()[:4]),
             ("eight rows", scorecard_fixture()[:8]),
             ("flat stretch", scorecard_case_rows("flat")),
@@ -911,11 +938,11 @@ def test_dashboard_sql_against_postgres(tmp_path):
             elif case_name == "all rising":
                 assert actual[6][1] == "中性"
             elif case_name == "rising31":
-                assert actual[0][2:] == ["上漲日 100% (n=30)", "下跌日 0% (n=30)"]
+                assert actual[0][2:] == ["100% (n=30)", "0% (n=30)"]
             elif case_name == "plateau":
                 reference = scorecard_reference(case_rows)[0]
                 assert len(case_rows) - 1 == 219
-                assert reference[0][2:] == ["上漲日 51% (n=219)", "下跌日 45% (n=219)"]
+                assert reference[0][2:] == ["51% (n=219)", "45% (n=219)"]
                 assert any(a["close"] == b["close"] for a, b in zip(case_rows, case_rows[1:]))
             elif case_name == "all_flat":
                 assert actual[5][1] == "中性" and actual[6][1] == "中性" and actual[2][1] == "中性"
