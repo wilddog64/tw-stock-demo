@@ -46,7 +46,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 12,
+        "y": 14,
         "w": 16,
         "h": 9
       },
@@ -62,7 +62,7 @@
     },
     {
       "id": 7,
-      "title": "Volume",
+      "title": "Volume (張)",
       "description": "Times are Taipei time (UTC+8); Grafana's time picker shows this zone as CST.",
       "type": "volkovlabs-echarts-panel",
       "datasource": {
@@ -73,7 +73,7 @@
         {
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN volume END AS up_volume, CASE WHEN close < open THEN volume END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY daily_bar.trade_date",
+          "rawSql": "SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN volume / 1000.0 END AS up_volume, CASE WHEN close < open THEN volume / 1000.0 END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY daily_bar.trade_date",
           "datasource": {
             "type": "grafana-postgresql-datasource",
             "uid": "tw-stock-pg"
@@ -87,14 +87,14 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 23,
         "w": 16,
-        "h": 4
+        "h": 6
       },
       "options": {
         "renderer": "canvas",
         "editorMode": "code",
-        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst names = s.fields.map((field) => field.name).filter((name) => name !== 'trade_date');\nconst series = names.map((name) => ({ name, type: 'bar', stack: 'total', data: col(name), itemStyle: { color: name.startsWith('up_') ? '#f2495c' : '#73bf69' } }));\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.slice(2, 4) + date.slice(4).replace(/-/g, '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 });\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: number },\n  legend: { bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { type: 'value', splitNumber: 2, axisLabel: { color: '#ccccdc', formatter: number }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series,\n};"
+        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst names = s.fields.map((field) => field.name).filter((name) => name !== 'trade_date');\nconst series = names.map((name) => ({ name, type: 'bar', stack: 'total', data: col(name), itemStyle: { color: name.startsWith('up_') ? '#f2495c' : '#73bf69' } }));\nconst axisStep = (m) => { if (!Number.isFinite(m) || m <= 0) return null; const q = m / 4, e = 10 ** Math.floor(Math.log10(q)), f = q / e; return Math.max(1, (f < 1.5 ? 1 : f < 2.5 ? 2 : f < 4 ? 3 : f < 7 ? 5 : 10) * e); };\nconst dataMax = dates.reduce((maximum, _, index) => { const total = names.reduce((sum, name) => { const value = Number(col(name)[index]); return Number.isFinite(value) ? sum + value : sum; }, 0); return Number.isFinite(total) ? Math.max(maximum, total) : maximum; }, -Infinity);\nconst step = axisStep(dataMax);\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.slice(2, 4) + date.slice(4).replace(/-/g, '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 });\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: number },\n  legend: { bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { type: 'value', splitNumber: 4, ...(step ? { interval: step, max: Math.ceil(dataMax / step) * step } : {}), axisLabel: { color: '#ccccdc', formatter: number }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series,\n};"
       }
     },
     {
@@ -129,9 +129,9 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 12,
+        "y": 14,
         "w": 8,
-        "h": 13
+        "h": 15
       }
     },
     {
@@ -229,7 +229,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 29,
         "w": 8,
         "h": 8
       }
@@ -256,7 +256,7 @@
       ],
       "gridPos": {
         "x": 8,
-        "y": 25,
+        "y": 29,
         "w": 6,
         "h": 5
       },
@@ -300,7 +300,7 @@
       ],
       "gridPos": {
         "x": 14,
-        "y": 25,
+        "y": 29,
         "w": 6,
         "h": 5
       },
@@ -368,7 +368,7 @@
       ],
       "gridPos": {
         "x": 20,
-        "y": 25,
+        "y": 29,
         "w": 4,
         "h": 5
       },
@@ -469,12 +469,12 @@
         "x": 0,
         "y": 8,
         "w": 24,
-        "h": 4
+        "h": 6
       },
       "options": {
         "renderer": "canvas",
         "editorMode": "code",
-        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst names = s.fields.map((field) => field.name).filter((name) => name !== 'trade_date');\nconst series = names.map((name) => ({ name, type: 'bar', stack: 'total', data: col(name), itemStyle: { color: name.startsWith('up_') ? '#f2495c' : '#73bf69' } }));\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.slice(2, 4) + date.slice(4).replace(/-/g, '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 });\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: number },\n  legend: { bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { type: 'value', splitNumber: 2, axisLabel: { color: '#ccccdc', formatter: number }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series,\n};"
+        "getOption": "const s = context.panel.data.series[0];\nconst col = (name) => {\n  const field = s && s.fields.find((item) => item.name === name);\n  return field ? field.values : [];\n};\nconst dates = col('trade_date');\nif (!s || !dates.length) return {};\nconst names = s.fields.map((field) => field.name).filter((name) => name !== 'trade_date');\nconst series = names.map((name) => ({ name, type: 'bar', stack: 'total', data: col(name), itemStyle: { color: name.startsWith('up_') ? '#f2495c' : '#73bf69' } }));\nconst axisStep = (m) => { if (!Number.isFinite(m) || m <= 0) return null; const q = m / 4, e = 10 ** Math.floor(Math.log10(q)), f = q / e; return Math.max(1, (f < 1.5 ? 1 : f < 2.5 ? 2 : f < 4 ? 3 : f < 7 ? 5 : 10) * e); };\nconst dataMax = dates.reduce((maximum, _, index) => { const total = names.reduce((sum, name) => { const value = Number(col(name)[index]); return Number.isFinite(value) ? sum + value : sum; }, 0); return Number.isFinite(total) ? Math.max(maximum, total) : maximum; }, -Infinity);\nconst step = axisStep(dataMax);\nconst spansYears = String(dates[0]).slice(0, 4) !== String(dates[dates.length - 1]).slice(0, 4);\nconst dateLabel = (value, index) => {\n  const date = String(value);\n  if (spansYears) return date.slice(2, 4) + date.slice(4).replace(/-/g, '/');\n  return index === 0 ? date.replace(/^(\\d{4})-(\\d{2})-(\\d{2})$/, '$1/$2/$3') : date.slice(5).replace('-', '/');\n};\nconst number = (value) => value == null || String(value).trim() === '' || !Number.isFinite(Number(value)) ? '-' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 0 });\nreturn {\n  backgroundColor: 'transparent',\n  tooltip: { trigger: 'axis', renderMode: 'richText', axisPointer: { type: 'shadow' }, valueFormatter: number },\n  legend: { bottom: 0, textStyle: { color: '#ccccdc' } },\n  grid: { left: 80, right: 20, top: 16, bottom: 56 },\n  xAxis: { type: 'category', data: dates, axisLabel: { color: '#ccccdc', hideOverlap: true, formatter: dateLabel } },\n  yAxis: { type: 'value', splitNumber: 4, ...(step ? { interval: step, max: Math.ceil(dataMax / step) * step } : {}), axisLabel: { color: '#ccccdc', formatter: number }, splitLine: { lineStyle: { color: '#2c3235' } } },\n  series,\n};"
       }
     },
     {
@@ -629,7 +629,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 37,
         "w": 24,
         "h": 13
       }
@@ -698,7 +698,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 30,
+        "y": 34,
         "w": 16,
         "h": 3
       }

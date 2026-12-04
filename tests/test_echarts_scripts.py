@@ -19,12 +19,17 @@ def run_script(name, frame):
             pytest.fail("REQUIRE_NODE=1 but node is not installed")
         pytest.skip("node is not installed")
     source = (ROOT / "dashboards/echarts" / name).read_text()
-    harness = "const context={panel:{data:{series:" + json.dumps(frame) + "}}};\nconst result=(()=>{\n" + source + "\n})();\nconst labels=result.xAxis&&result.xAxis.axisLabel&&result.xAxis.axisLabel.formatter;\nconst axisFormat=result.yAxis&&result.yAxis.axisLabel&&result.yAxis.axisLabel.formatter;\nconst tooltipFormat=result.tooltip&&result.tooltip.valueFormatter;\nconst dates=context.panel.data.series[0]&&context.panel.data.series[0].fields.find(f=>f.name==='trade_date').values;\nconsole.log(JSON.stringify({result,labels:labels&&dates&&dates.map((v,i)=>labels(v,i)),axisFormat:axisFormat&&axisFormat(1234.5),axisNull:axisFormat&&axisFormat(null),tooltipFormat:tooltipFormat&&tooltipFormat(1234.5),tooltipNull:tooltipFormat&&tooltipFormat(null),tooltipBad:tooltipFormat&&tooltipFormat('not numeric')}));"
+    harness = "const context={panel:{data:{series:" + json.dumps(frame) + "}}};\nconst result=(()=>{\n" + source + "\n})();\nconst labels=result.xAxis&&result.xAxis.axisLabel&&result.xAxis.axisLabel.formatter;\nconst axisFormat=result.yAxis&&result.yAxis.axisLabel&&result.yAxis.axisLabel.formatter;\nconst tooltipFormat=result.tooltip&&result.tooltip.valueFormatter;\nconst dates=context.panel.data.series[0]&&context.panel.data.series[0].fields.find(f=>f.name==='trade_date').values;\nconst probes=[0,-1,1234.5,93456,null,'','bad'];\nconsole.log(JSON.stringify({result,labels:labels&&dates&&dates.map((v,i)=>labels(v,i)),axisFormats:axisFormat&&probes.map(axisFormat),tooltipFormats:tooltipFormat&&probes.map(tooltipFormat)}));"
     return json.loads(subprocess.check_output([node, "-e", harness], text=True))
 
 
 def frame(dates, **columns):
     return [{"fields": [{"name": "trade_date", "values": dates}] + [{"name": name, "values": values} for name, values in columns.items()]}]
+
+
+def bar_frame(dates, up_volume, down_volume=None):
+    down_volume = down_volume if down_volume is not None else [None] * len(dates)
+    return frame(dates, up_volume=up_volume, down_volume=down_volume)
 
 
 def test_echarts_labels_and_null_formatters():
@@ -34,10 +39,42 @@ def test_echarts_labels_and_null_formatters():
         assert same_year["labels"] == ["2026/01/05", "01/06", "02/07"]
         across_years = run_script(script, frame(["2026-12-31", "2027-01-04"], close=[1, 2]))
         assert across_years["labels"] == ["26/12/31", "27/01/04"]
-        assert same_year["tooltipNull"] == same_year["axisNull"] == "-"
-        assert same_year["tooltipBad"] == "-"
-        assert same_year["axisFormat"] == ("1,234.50" if script == "kline.js" else "1,235")
-        assert same_year["tooltipFormat"] == ("1,234.50" if script == "kline.js" else "1,235")
+        assert same_year["tooltipFormats"][4] == same_year["axisFormats"][4] == "-"
+        assert same_year["tooltipFormats"][6] == "-"
+        assert same_year["axisFormats"][2] == ("1,234.50" if script == "kline.js" else "1,235")
+        assert same_year["tooltipFormats"][2] == ("1,234.50" if script == "kline.js" else "1,235")
+
+
+def test_bars_axis_steps_and_unchanged_output():
+    fixture = json.loads((ROOT / "tests/fixtures/bars_prechange.json").read_text())
+    table = [(0, None, None), (-5, None, None), ("NaN", None, None), ("Infinity", None, None), ("-Infinity", None, None), (1, 1, 1), (3, 1, 3), (7.3, 2, 8), (9999, 2000, 10000), (15500, 3000, 18000), (61000, 20000, 80000), (93456, 20000, 100000), (100000, 30000, 120000), (110715, 30000, 120000), (5432.1, 1000, 6000), (6100, 2000, 8000)]
+    for maximum, interval, axis_max in table:
+        frame_data = bar_frame(["2026-01-05"], [maximum])
+        got = run_script("bars.js", frame_data)["result"]["yAxis"]
+        assert got["splitNumber"] == 4
+        if interval is None:
+            assert "interval" not in got and "max" not in got
+        else:
+            assert got["interval"] == interval and got["max"] == axis_max
+            assert got["max"] % got["interval"] == 0
+            if maximum >= 3:
+                assert got["max"] // got["interval"] + 1 >= 4
+    for frame_data in (bar_frame(["2026-01-05"], [None]), bar_frame(["2026-01-05"], [0]), bar_frame([], [])):
+        axis = run_script("bars.js", frame_data)["result"].get("yAxis", {})
+        assert "interval" not in axis and "max" not in axis
+    for i, frame_data in enumerate(fixture["frames"]):
+        current = run_script("bars.js", frame_data)
+        old = fixture["outputs"][i]
+        result = json.loads(json.dumps(current["result"]))
+        old_result = json.loads(json.dumps(old["result"]))
+        for value in (result, old_result):
+            axis = value["yAxis"]
+            for key in ("splitNumber", "interval", "max"):
+                axis.pop(key, None)
+        assert result == old_result
+        assert current["labels"] == old["labels"]
+        assert current["axisFormats"] == old["axisFormats"]
+        assert current["tooltipFormats"] == old["tooltipFormats"]
 
 
 def test_echarts_kline_markers():

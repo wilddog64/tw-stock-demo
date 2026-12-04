@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.13 (unreleased)
+
+- Volume in 張 and readable, data-fitted y-axes for volume and turnover bars.
+
 ## v0.0.12 (unreleased)
 
 - Place the K-line period low label beside its arrow, away from the date labels.

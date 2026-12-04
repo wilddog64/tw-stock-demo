@@ -221,7 +221,7 @@ def test_dashboard_v004a_features():
     assert panels[6]["fieldConfig"]["defaults"]["mappings"][0]["options"] == {"0": {"text": "Closed", "color": "gray"}, "1": {"text": "Open", "color": "red"}}
     assert "AS __text" in d["templating"]["list"][0]["query"] and "AS __value" in d["templating"]["list"][0]["query"]
 
-    expected_grid = {10:{"x":0,"y":33,"w":24,"h":13},11:{"x":8,"y":30,"w":16,"h":3},1:{"x":0,"y":12,"w":16,"h":9},7:{"x":0,"y":21,"w":16,"h":4},2:{"x":16,"y":12,"w":8,"h":13},3:{"x":0,"y":25,"w":8,"h":8},4:{"x":8,"y":25,"w":6,"h":5},5:{"x":14,"y":25,"w":6,"h":5},6:{"x":20,"y":25,"w":4,"h":5},8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":4}}
+    expected_grid = {8:{"x":0,"y":0,"w":24,"h":8},9:{"x":0,"y":8,"w":24,"h":6},1:{"x":0,"y":14,"w":16,"h":9},7:{"x":0,"y":23,"w":16,"h":6},2:{"x":16,"y":14,"w":8,"h":15},3:{"x":0,"y":29,"w":8,"h":8},4:{"x":8,"y":29,"w":6,"h":5},5:{"x":14,"y":29,"w":6,"h":5},6:{"x":20,"y":29,"w":4,"h":5},11:{"x":8,"y":34,"w":16,"h":3},10:{"x":0,"y":37,"w":24,"h":13}}
     for panel_id, grid in expected_grid.items():
         assert panels[panel_id]["gridPos"] == grid
     assert _disjoint(d["panels"])
@@ -252,7 +252,7 @@ def test_dashboard_v005_polish():
         assert panels[panel_id]["description"] == PANEL_TAIPEI_DESCRIPTION
     assert panels[2]["description"] == PANEL_FLOWS_DESCRIPTION
     assert d["description"] == DASHBOARD_TAIPEI_DESCRIPTION
-    assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3, 8, 9, 10, 11)} == {1: "K-line ${code:text}", 7: "Volume", 2: "Institutional net flows", 3: "Valuation", 8: "TAIEX 加權指數", 9: "TAIEX turnover (億元)", 10: "均線趨勢 (MA20)", 11: "均線趨勢 ${code:text}"}
+    assert {panel_id: panels[panel_id]["title"] for panel_id in (1, 7, 2, 3, 8, 9, 10, 11)} == {1: "K-line ${code:text}", 7: "Volume (張)", 2: "Institutional net flows", 3: "Valuation", 8: "TAIEX 加權指數", 9: "TAIEX turnover (億元)", 10: "均線趨勢 (MA20)", 11: "均線趨勢 ${code:text}"}
     assert d["title"] == "Taiwan Stock Demo — delayed data for demonstration"
 
 
@@ -270,7 +270,7 @@ def test_echarts_panel_sql_contracts():
     taiex_sql=KLINE_V011_SQL.replace("daily_bar", "index_bar").replace("${code:sqlstring}", "'TAIEX'")
     turnover_sql="SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN value / 100000000.0 END AS up_value, CASE WHEN close < open THEN value / 100000000.0 END AS down_value FROM index_bar WHERE code = 'TAIEX' AND $__timeFilter(trade_date) ORDER BY index_bar.trade_date"
     assert panels[1]["targets"][0]["rawSql"] == KLINE_V011_SQL
-    assert panels[7]["targets"][0]["rawSql"] == "SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN volume END AS up_volume, CASE WHEN close < open THEN volume END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY daily_bar.trade_date"
+    assert panels[7]["targets"][0]["rawSql"] == "SELECT to_char(trade_date, 'YYYY-MM-DD') AS trade_date, CASE WHEN close >= open THEN volume / 1000.0 END AS up_volume, CASE WHEN close < open THEN volume / 1000.0 END AS down_volume FROM daily_bar WHERE code = ${code:sqlstring} AND $__timeFilter(trade_date) ORDER BY daily_bar.trade_date"
     assert panels[8]["targets"][0]["rawSql"] == taiex_sql
     assert panels[9]["targets"][0]["rawSql"] == turnover_sql
     assert shared_panels[1]["targets"][0]["rawSql"] == taiex_sql
@@ -311,12 +311,12 @@ def test_dashboard_v009_trend():
     panels={p["id"]:p for p in d["panels"]}
     table,tile=panels[10],panels[11]
     assert table["type"]=="table" and table["targets"][0]["rawSql"]==TREND_SQL and table["fieldConfig"]==TREND_FIELD_CONFIG
-    assert table["gridPos"]=={"x":0,"y":33,"w":24,"h":13} and table["title"]=="均線趨勢 (MA20)"
+    assert table["gridPos"]=={"x":0,"y":37,"w":24,"h":13} and table["title"]=="均線趨勢 (MA20)"
     assert table["description"]=="Rule of thumb on the 20-day moving average (月線): price above a rising MA20 = 偏多 (may rise); price below a falling MA20 = 偏空 (may fall); anything else = 整理. MA20 direction compares today's MA20 with 5 trading days earlier; a signal needs 25 bars. Demo, not investment advice."
     assert tile["type"]=="stat" and tile["targets"][0]["rawSql"]==TREND_TILE_SQL
     assert tile["fieldConfig"]=={"defaults":{"mappings":SIGNAL_MAPPINGS},"overrides":[]}
     assert tile["options"]=={"reduceOptions":{"values":False,"calcs":["lastNotNull"],"fields":"/^signal$/"},"textMode":"value","colorMode":"background","graphMode":"none","justifyMode":"center"}
-    assert tile["gridPos"]=={"x":8,"y":30,"w":16,"h":3} and tile["title"]=="均線趨勢 ${code:text}"
+    assert tile["gridPos"]=={"x":8,"y":34,"w":16,"h":3} and tile["title"]=="均線趨勢 ${code:text}"
     assert tile["description"]=="The selected stock's MA20 signal: 偏多 = price above a rising MA20, 偏空 = price below a falling MA20, otherwise 整理; needs 25 bars. Demo, not investment advice."
     assert all("not investment advice" in p["description"] for p in (table,tile))
     assert "unit" not in json.dumps([table["fieldConfig"],tile["fieldConfig"]])
@@ -336,6 +336,8 @@ def test_taiex_share_dashboard_contract():
     assert shared["templating"] == {"list": []} and shared["annotations"] == {"list": []}
     assert shared["tags"] == ["tw-stock-demo"]
     assert [p["id"] for p in shared["panels"]] == [1, 2, 3, 4]
+    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":8,"h":11},4:{"x":8,"y":15,"w":16,"h":11}}
+    assert _disjoint(shared["panels"])
     for panel in shared["panels"]:
         assert panel["datasource"] == ds
         for target in panel["targets"]:

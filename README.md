@@ -38,6 +38,7 @@ and the SQL tests in PostgreSQL. Run the same gate locally with `make test-all`.
 | [Data model](docs/data-model.md) | Postgres tables, CSV files, Prometheus metrics, dashboard panels |
 | [Operations](docs/operations.md) | running locally, deploying, backfilling, troubleshooting |
 | [Development](docs/development.md) | tests, fixtures, rules for changes, release process |
+| [Future: broker API integration](docs/future-broker-integration.md) | not planned: the questions, stages and guardrails if this ever trades a real account |
 | [Changelog](CHANGELOG.md) | what each version added |
 
 ## Status

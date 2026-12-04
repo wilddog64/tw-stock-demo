@@ -146,7 +146,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
         "kline": next(p for p in panels if p.get("id") == 1)["targets"][0]["rawSql"],
         "taiex": next(p for p in panels if p.get("id") == 8)["targets"][0]["rawSql"],
         "taiex_turnover": next(p for p in panels if p.get("id") == 9)["targets"][0]["rawSql"],
-        "volume": next(p for p in panels if p.get("title") == "Volume")["targets"][0]["rawSql"],
+        "volume": next(p for p in panels if p.get("id") == 7)["targets"][0]["rawSql"],
         "picker": next(t for t in dashboard["templating"]["list"] if t["name"] == "code")["query"],
         "valuation": next(p for p in panels if p.get("title") == "Valuation")["targets"][0]["rawSql"],
         "trend": next(p for p in panels if p.get("id") == 10)["targets"][0]["rawSql"],
@@ -225,9 +225,9 @@ def test_dashboard_sql_against_postgres(tmp_path):
         for index, trade_date in enumerate(dates):
             up, down = volumes[trade_date]
             if index == 2:
-                assert up == "" and Decimal(down) == Decimal(1000 + index)
+                assert up == "" and Decimal(down) == Decimal(1000 + index) / Decimal(1000)
             else:
-                assert Decimal(up) == Decimal(1000 + index) and down == ""
+                assert Decimal(up) == Decimal(1000 + index) / Decimal(1000) and down == ""
 
         assert query_rows(sql_queries["picker"]) == [["0050", "0050"], ["2330 台積電", "2330"]]
         assert query_rows(sql_queries["valuation"]) == [["0050", "2026-11-28", "", "3.5", ""], ["2317", "2026-11-28", "13.8", "3.15", "1.62"], ["2330 台積電", "2026-11-28", "23.2", "0.96", "8.45"]]

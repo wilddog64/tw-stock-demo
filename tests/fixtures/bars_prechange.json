@@ -1,0 +1,2090 @@
+{
+  "frames": [
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              0
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              -5
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              "NaN"
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              "Infinity"
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              "-Infinity"
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              1
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              3
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              7.3
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              9999
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              15500
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              61000
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              93456
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              100000
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              110715
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              5432.1
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              6100
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-01-05",
+              "2026-01-06"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              1234,
+              2345
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null,
+              null
+            ]
+          }
+        ]
+      }
+    ],
+    [
+      {
+        "fields": [
+          {
+            "name": "trade_date",
+            "values": [
+              "2026-12-31",
+              "2027-01-04"
+            ]
+          },
+          {
+            "name": "up_volume",
+            "values": [
+              1234,
+              2345
+            ]
+          },
+          {
+            "name": "down_volume",
+            "values": [
+              null,
+              null
+            ]
+          }
+        ]
+      }
+    ]
+  ],
+  "outputs": [
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              0
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              -5
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              "NaN"
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              "Infinity"
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              "-Infinity"
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              1
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              3
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              7.3
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              9999
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              15500
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              61000
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              93456
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              100000
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              110715
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              5432.1
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              6100
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-01-05",
+            "2026-01-06"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              1234,
+              2345
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null,
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "2026/01/05",
+        "01/06"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    },
+    {
+      "result": {
+        "backgroundColor": "transparent",
+        "tooltip": {
+          "trigger": "axis",
+          "renderMode": "richText",
+          "axisPointer": {
+            "type": "shadow"
+          }
+        },
+        "legend": {
+          "bottom": 0,
+          "textStyle": {
+            "color": "#ccccdc"
+          }
+        },
+        "grid": {
+          "left": 80,
+          "right": 20,
+          "top": 16,
+          "bottom": 56
+        },
+        "xAxis": {
+          "type": "category",
+          "data": [
+            "2026-12-31",
+            "2027-01-04"
+          ],
+          "axisLabel": {
+            "color": "#ccccdc",
+            "hideOverlap": true
+          }
+        },
+        "yAxis": {
+          "type": "value",
+          "splitNumber": 2,
+          "axisLabel": {
+            "color": "#ccccdc"
+          },
+          "splitLine": {
+            "lineStyle": {
+              "color": "#2c3235"
+            }
+          }
+        },
+        "series": [
+          {
+            "name": "up_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              1234,
+              2345
+            ],
+            "itemStyle": {
+              "color": "#f2495c"
+            }
+          },
+          {
+            "name": "down_volume",
+            "type": "bar",
+            "stack": "total",
+            "data": [
+              null,
+              null
+            ],
+            "itemStyle": {
+              "color": "#73bf69"
+            }
+          }
+        ]
+      },
+      "labels": [
+        "26/12/31",
+        "27/01/04"
+      ],
+      "axisFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ],
+      "tooltipFormats": [
+        "0",
+        "-1",
+        "1,235",
+        "93,456",
+        "-",
+        "-",
+        "-"
+      ]
+    }
+  ]
+}
