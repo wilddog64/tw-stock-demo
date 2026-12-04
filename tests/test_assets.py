@@ -391,6 +391,8 @@ def test_taiex_scorecard_panel_contract():
     assert p["datasource"] == {"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"}
     assert p["targets"][0]["datasource"] == p["datasource"] and p["targets"][0]["refId"] == "A"
     assert p["targets"][0]["rawQuery"] is True and p["targets"][0]["format"]=="table"
+    assert len(p["fieldConfig"]["overrides"]) == 4
+    assert all(len(o["properties"]) == len({x["id"] for x in o["properties"]}) for o in p["fieldConfig"]["overrides"])
     assert all(override["matcher"]["id"] == "byName" for override in p["fieldConfig"]["overrides"])
     overrides={x["matcher"]["options"]:x["properties"] for x in p["fieldConfig"]["overrides"]}
     assert {k:next(v["value"] for v in props if v["id"]=="displayName") for k,props in overrides.items()} == {"signal":"訊號","reading":"今日","bull_rate":"隔日上漲","bear_rate":"隔日下跌"}
@@ -398,7 +400,6 @@ def test_taiex_scorecard_panel_contract():
     assert {k:{x["id"] for x in v} for k,v in overrides.items()}=={"signal":{"displayName"},"reading":{"displayName","custom.cellOptions","mappings","thresholds"},"bull_rate":{"displayName"},"bear_rate":{"displayName"}}
     assert p.get("options",{})=={}
     reading=overrides["reading"]
-    assert {x["id"] for x in reading} >= {"custom.cellOptions","mappings","thresholds"}
     assert next(x["value"] for x in reading if x["id"]=="custom.cellOptions")=={"type":"color-background"}
     assert next(x["value"] for x in reading if x["id"]=="thresholds")=={"mode":"absolute","steps":[{"color":"transparent","value":None}]}
     assert next(x["value"] for x in reading if x["id"]=="mappings")==[{"type":"value","options":{"偏多":{"color":"red","index":0},"偏空":{"color":"green","index":1},"中性":{"color":"gray","index":2},"資料不足":{"color":"transparent","index":3}}}]
@@ -416,17 +417,19 @@ def test_taiex_explanation_panel_contract():
     p=next(x for x in d["panels"] if x["id"]==3)
     assert p["type"]=="table" and p["options"]=={"showHeader":False}
     assert p["fieldConfig"]["defaults"]=={}
+    assert len(p["fieldConfig"]["overrides"]) == 2
     overrides={x["matcher"]["options"]:x["properties"] for x in p["fieldConfig"]["overrides"]}
     assert set(overrides)=={"item","text"}
-    assert {x["id"] for x in overrides["item"]}=={"custom.width"}
-    assert overrides["item"][0]["value"]==56
+    assert overrides["item"] == [{"id": "custom.width", "value": 56}]
     assert all(item["matcher"]=={"id":"byName","options":name} for name,item in zip(("item","text"),p["fieldConfig"]["overrides"]))
+    assert len(overrides["text"]) == 4
     assert overrides["text"][0]=={"id":"custom.wrapText","value":True}
     assert overrides["text"][1]=={"id":"custom.cellOptions","value":{"type":"color-background"}}
     assert overrides["text"][2]=={"id":"mappings","value":[{"type":"value","options":{"偏多":{"color":"red","index":0},"偏空":{"color":"green","index":1},"整理（回檔）":{"color":"gray","index":2},"整理（反彈）":{"color":"gray","index":3},"整理":{"color":"gray","index":4},"資料不足":{"color":"transparent","index":5}}}]}
     assert overrides["text"][3]=={"id":"thresholds","value":{"mode":"absolute","steps":[{"color":"transparent","value":None}]}}
     assert p["description"]=="5日均線訊號：收盤在均線上且均線上升為偏多，收盤在均線下且均線下降為偏空，其餘為整理。均線升降只看今天收盤與5個交易日前移出的收盤誰高。過去統計不代表未來；僅供示範，非投資建議。"
     sql=p["targets"][0]["rawSql"]
+    assert "FROM index_bar" in sql
     assert all(token not in sql for token in ("$","daily_bar","inst_flow","valuation","ticker","prometheus"))
     assert sql.count("'FM999,999,990.000'")==4
     assert sql.count("'FM999,999,990.00'")==6

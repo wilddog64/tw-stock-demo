@@ -295,6 +295,7 @@ def test_ma5_explanation_reference_hand_case_literals_and_properties():
     assert prev!=ma and _ma5_round(ma)!=_ma5_round(prev)
     c,ma,prev,out=latest_pair_values(cases["round_rebound_three_decimals"])
     assert ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)==c.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP) and _ma5_round(ma)==_ma5_round(c)
+    assert c > ma and _ma5_round(c) != _ma5_round(out)
     assert _ma5_round(prev)!=_ma5_round(ma)
     c,ma,prev,out=latest_pair_values(cases["round_pullback_two_decimals"])
     assert c < ma and _ma5_round(c)==_ma5_round(ma) and c.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)!=ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
@@ -885,7 +886,7 @@ def test_dashboard_sql_against_postgres(tmp_path):
             actual = run_scorecard([*psql_args, "-At", "-F", "|"])
             reader = run_scorecard(readonly_args)
             expected, _, _ = scorecard_reference(case_rows)
-            assert actual == reader == expected, f"{case_name}: expected {expected!r}, got {actual!r}"
+            assert actual == reader == expected, f"{case_name}: expected {expected!r}, owner {actual!r}, grafana_ro {reader!r}"
             assert len(actual) == 9 and all(len(row) == 4 for row in actual)
             return actual
 
