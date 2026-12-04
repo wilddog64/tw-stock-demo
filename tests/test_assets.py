@@ -312,6 +312,7 @@ def test_dashboard_v009_trend():
     table,tile=panels[10],panels[11]
     assert table["type"]=="table" and table["targets"][0]["rawSql"]==TREND_SQL and table["fieldConfig"]==TREND_FIELD_CONFIG
     assert table["gridPos"]=={"x":0,"y":41,"w":24,"h":15} and table["title"]=="均線趨勢 (MA20)"
+    assert table["options"]=={"showHeader":True,"frozenColumns":{"left":1}}
     assert table["description"]=="Rule of thumb on the 20-day moving average (月線): price above a rising MA20 = 偏多 (may rise); price below a falling MA20 = 偏空 (may fall); anything else = 整理. MA20 direction compares today's MA20 with 5 trading days earlier; a signal needs 25 bars. Demo, not investment advice."
     assert tile["type"]=="stat" and tile["targets"][0]["rawSql"]==TREND_TILE_SQL
     assert tile["fieldConfig"]=={"defaults":{"mappings":SIGNAL_MAPPINGS},"overrides":[]}
@@ -399,9 +400,10 @@ def test_tables_fit_phone_or_freeze_first_column():
         panel = panels[key]
         config = panel["fieldConfig"]
         overrides = config.get("overrides", [])
+        assert all(o["matcher"]["id"] == "byName" for o in overrides)
         actual_names = [o["matcher"]["options"] for o in overrides if o["matcher"]["id"] == "byName"]
         assert actual_names == list(names)
-        by_name = {o["matcher"]["options"]: {p["id"]: p["value"] for p in o["properties"]} for o in overrides}
+        by_name = {o["matcher"]["options"]: {p["id"]: p["value"] for p in o["properties"]} for o in overrides if o["matcher"]["id"] == "byName"}
         defaults = config.get("defaults", {}).get("custom", {})
         fixed = 0
         mins = []
@@ -413,9 +415,11 @@ def test_tables_fit_phone_or_freeze_first_column():
                 mins.append(custom.get("custom.minWidth", defaults.get("minWidth", 150)))
         auto_count = len(mins)
         rendered = fixed + sum(max(width, (352 - fixed) / auto_count) for width in mins) if auto_count else fixed
-        frozen = panel.get("options", {}).get("frozenColumns", {}).get("left") == 1
+        left = panel.get("options", {}).get("frozenColumns", {}).get("left")
+        frozen = type(left) is int and left == 1
         first = by_name.get(names[0], {}).get("custom.width")
-        assert rendered <= 352 + 1e-9 or (frozen and isinstance(first, (int, float)) and 0 < first <= 176)
+        assert rendered <= 352 + 1e-9 or (frozen and isinstance(first, (int, float)) and not isinstance(first, bool) and 0 < first <= 176)
+
 
 def _walk_dicts(value):
     if isinstance(value, dict):
