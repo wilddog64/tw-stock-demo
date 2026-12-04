@@ -17,7 +17,7 @@ getcontext().prec = 28
 SIGNAL_NAMES = ["收盤 vs MA5", "MA5 vs MA20", "MA5 方向", "價量配合", "KD (9,3,3)", "RSI (14)"]
 
 
-def scorecard_reference(rows):
+def scorecard_reference(rows, include_indicators=False):
     """Independent Decimal implementation of the written indicator definitions."""
     D = Decimal
     data = []
@@ -97,7 +97,10 @@ def scorecard_reference(rows):
         counts.append((len(bulls), bull_hits, len(bears), bear_hits))
         reading = latest[i] if data else "資料不足"
         result.append([name, reading, rate(bull_hits, len(bulls)), rate(bear_hits, len(bears))])
-    return result, counts, [(row["n"], abs(value)) for row in data for value in row["threshold_margins"]]
+    output = (result, counts, [(row["n"], abs(value)) for row in data for value in row["threshold_margins"]])
+    if include_indicators:
+        return (*output, [(row["k"], row["d"], row["rsi"]) for row in data])
+    return output
 
 
 def scorecard_fixture(jitter_seed=102):
@@ -136,14 +139,29 @@ def scorecard_case_rows(kind):
             rows.append({"trade_date": datetime.date(2021, 1, 16) + datetime.timedelta(days=i), "close": Decimal(114),
                          "high": Decimal(114), "low": Decimal(114), "value": 120000 + i})
         return rows
-    if kind == "rising":
+    if kind in ("rising", "rising31"):
+        count = 31 if kind == "rising31" else 30
         return [{"trade_date": datetime.date(2022, 1, 1) + datetime.timedelta(days=i), "close": Decimal(100 + i),
-                 "high": Decimal(102 + i), "low": Decimal(99 + i), "value": 100000 + i} for i in range(30)]
+                 "high": Decimal(102 + i), "low": Decimal(99 + i), "value": 100000 + i} for i in range(count)]
+    if kind == "all_flat":
+        return [{"trade_date": datetime.date(2023, 1, 1) + datetime.timedelta(days=i), "close": Decimal(100),
+                 "high": Decimal(100), "low": Decimal(100), "value": 100000 + i} for i in range(20)]
+    if kind == "decline":
+        return [{"trade_date": datetime.date(2024, 1, 1) + datetime.timedelta(days=i), "close": Decimal(199 - i),
+                 "high": Decimal(200 - i), "low": Decimal(198 - i), "value": 100000 + i} for i in range(30)]
     rows = scorecard_fixture()
     if kind == "latest_value_null":
         rows[-1]["value"] = None
     elif kind == "lagged_value_null":
         rows[-8]["value"] = None
+    elif kind == "plateau":
+        rows = scorecard_fixture()
+        c99 = rows[99]["close"]
+        for i in range(100, 110):
+            delta = c99 - rows[i]["close"]
+            rows[i]["close"] = c99
+            rows[i]["high"] += delta
+            rows[i]["low"] += delta
     return rows
 
 
@@ -634,6 +652,11 @@ def test_dashboard_sql_against_postgres(tmp_path):
             ("eight rows", scorecard_fixture()[:8]),
             ("flat stretch", scorecard_case_rows("flat")),
             ("all rising", scorecard_case_rows("rising")),
+            ("rising31", scorecard_case_rows("rising31")),
+            ("plateau", scorecard_case_rows("plateau")),
+            ("all_flat", scorecard_case_rows("all_flat")),
+            ("decline", scorecard_case_rows("decline")),
+            ("warmup14", scorecard_fixture()[:14]),
             ("latest turnover null", scorecard_case_rows("latest_value_null")),
             ("lagged turnover null", scorecard_case_rows("lagged_value_null")),
         ]
@@ -650,6 +673,22 @@ def test_dashboard_sql_against_postgres(tmp_path):
                 assert actual[5][1] == "偏空"
             elif case_name == "all rising":
                 assert actual[6][1] == "中性"
+            elif case_name == "rising31":
+                assert actual[0][2:] == ["上漲日 100% (n=30)", "下跌日 0% (n=30)"]
+            elif case_name == "plateau":
+                reference = scorecard_reference(case_rows)[0]
+                assert len(case_rows) - 1 == 219
+                assert reference[0][2:] == ["上漲日 51% (n=219)", "下跌日 45% (n=219)"]
+                assert any(a["close"] == b["close"] for a, b in zip(case_rows, case_rows[1:]))
+            elif case_name == "all_flat":
+                assert actual[5][1] == "中性" and actual[6][1] == "中性" and actual[2][1] == "中性"
+            elif case_name == "decline":
+                _, _, _, indicators = scorecard_reference(case_rows, include_indicators=True)
+                k, d, rsi = indicators[-1]
+                assert k < d and k <= Decimal(20) and rsi < Decimal(30)
+                assert actual[5][1] == "中性" and actual[6][1] == "中性"
+            elif case_name == "warmup14":
+                assert actual[6][1] == "資料不足"
             elif case_name == "latest turnover null":
                 baseline = compare_scorecard("latest turnover null baseline", scorecard_fixture())
                 assert actual[4][1] == "資料不足"
@@ -657,12 +696,25 @@ def test_dashboard_sql_against_postgres(tmp_path):
                 assert actual[0][1] == "5 多 / 0 空 / 0 中性"
                 assert baseline[0][1] == "6 多 / 0 空 / 0 中性"
             elif case_name == "lagged turnover null":
+                assert actual[4] == ["價量配合", "偏多", "57% (n=60)", "50% (n=60)"]
                 for index in range(len(case_rows) - 8, len(case_rows) - 2):
                     prefix = compare_scorecard(f"lagged null prefix {index + 1}", case_rows[:index + 1])
                     assert prefix[4][1] == "資料不足"
                 expected_counts = scorecard_reference(scorecard_fixture())[1][3]
                 null_counts = scorecard_reference(case_rows)[1][3]
                 assert null_counts[0] < expected_counts[0] and null_counts[2] < expected_counts[2]
+
+        bear_boundary = None
+        for n in range(5, len(scorecard_fixture())):
+            _, counts, _ = scorecard_reference(scorecard_fixture()[:n])
+            if counts[0][2] == 29:
+                _, next_counts, _ = scorecard_reference(scorecard_fixture()[:n + 1])
+                if next_counts[0][2] == 30:
+                    first = compare_scorecard("bear_n 29 boundary", scorecard_fixture()[:n])
+                    second = compare_scorecard("bear_n 30 boundary", scorecard_fixture()[:n + 1])
+                    bear_boundary = (first[1][3], second[1][3])
+                    break
+        assert bear_boundary == ("樣本不足 (n=29)", "67% (n=30)")
 
         boundary_rows = scorecard_fixture()
         for n in range(5, len(boundary_rows)):

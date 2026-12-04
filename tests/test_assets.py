@@ -392,6 +392,7 @@ def test_taiex_scorecard_panel_contract():
     assert p["datasource"] == {"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"}
     assert p["targets"][0]["datasource"] == p["datasource"] and p["targets"][0]["refId"] == "A"
     assert p["targets"][0]["rawQuery"] is True and p["targets"][0]["format"]=="table"
+    assert all(override["matcher"]["id"] == "byName" for override in p["fieldConfig"]["overrides"])
     overrides={x["matcher"]["options"]:x["properties"] for x in p["fieldConfig"]["overrides"]}
     assert {k:next(v["value"] for v in props if v["id"]=="displayName") for k,props in overrides.items()} == {"signal":"訊號","reading":"今日","bull_rate":"過去偏多準確率","bear_rate":"過去偏空準確率"}
     reading=overrides["reading"]
