@@ -66,6 +66,17 @@ bare code before then. Postgres panels quote the selected value with `${code:sql
 | 均線趨勢 (MA20) | table | All stored stock bars plus TAIEX (first); compares close with the unrounded 20-bar average and compares MA20 with 5 trading days earlier. Signals need 25 bars: 偏多 above a rising MA20, 偏空 below a falling MA20, otherwise 整理; fewer bars show 資料不足. A code removed from `STOCKDEMO_TICKERS` keeps a stale row, visible by its Date. |
 | 均線趨勢 ${code:text} | stat | Selected stock MA20 signal using the same 25-bar rule. |
 
+
 Institutional net flows start with the first daily run; the backfill loads prices only.
 
 Datasources are referenced by uid only: `tw-stock-pg` (Postgres) and `prometheus`.
+
+## Share dashboard (`dashboards/tw-stock-taiex.json`)
+
+| Panel | Content |
+|---|---|
+| 1 | TAIEX daily K-line from `index_bar` |
+| 2 | TAIEX turnover from `index_bar` (may lag one daily run) |
+| 3 | Latest MA5 trend reading over stored TAIEX rows |
+| 4 | Ten latest stored trading days with MA5 readings |
+| 5 | Six TAIEX signals and historical next-day hit rates. MA5 uses 5 closes; MA20 uses 20; direction compares consecutive MA5 values; price/volume compares today's turnover with the prior five-day mean; KD uses the 9-row stochastic range with 3-period smoothing; RSI uses Wilder's 14-period method. Each side displays a rate only after 30 counted days; the 合計 row shows the market baseline. |

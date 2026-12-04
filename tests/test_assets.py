@@ -329,14 +329,14 @@ def test_taiex_share_dashboard_contract():
     ds = {"type": "grafana-postgresql-datasource", "uid": "tw-stock-pg"}
     assert shared["uid"] == "tw-stock-taiex"
     assert shared["title"] == "加權指數 TAIEX — delayed data for demonstration"
-    assert shared["description"] == "TAIEX daily K-line, turnover and an MA5 trend signal. Delayed data; demo, not investment advice."
+    assert shared["description"] == "TAIEX daily K-line, turnover, an MA5 trend signal and six signals with past hit rates. Delayed data; demo, not investment advice."
     assert shared["time"] == {"from": "now-6M", "to": "now"}
     assert shared["refresh"] == "1m" and shared["timezone"] == "Asia/Taipei"
     assert shared["graphTooltip"] == 1 and shared["schemaVersion"] == 41
     assert shared["templating"] == {"list": []} and shared["annotations"] == {"list": []}
     assert shared["tags"] == ["tw-stock-demo"]
-    assert [p["id"] for p in shared["panels"]] == [1, 2, 3, 4]
-    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":8,"h":11},4:{"x":8,"y":15,"w":16,"h":11}}
+    assert [p["id"] for p in shared["panels"]] == [1, 2, 3, 4, 5]
+    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":8,"h":11},4:{"x":8,"y":15,"w":16,"h":11},5:{"x":0,"y":26,"w":24,"h":10}}
     assert _disjoint(shared["panels"])
     for panel in shared["panels"]:
         assert panel["datasource"] == ds
@@ -381,3 +381,26 @@ def _walk_dicts(value):
     elif isinstance(value, list):
         for item in value:
             yield from _walk_dicts(item)
+
+
+def test_taiex_scorecard_panel_contract():
+    shared=json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
+    p=shared["panels"][4]
+    assert p["type"]=="table" and p["title"]=="多空訊號與過去準確率 (加權指數) — 僅供參考"
+    assert p["gridPos"]=={"x":0,"y":26,"w":24,"h":10}
+    assert p["description"] == "過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD (9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。過去準確率 = 該訊號出現後，下一個交易日收盤真的上漲（偏多）或下跌（偏空）的比例，n = 計入天數，每邊至少 30 天才顯示。合計列的上漲日／下跌日是同期大盤本身的漲跌比例，可作比較基準。Past statistics, not a forecast. Demo, not investment advice."
+    assert p["datasource"] == {"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"}
+    assert p["targets"][0]["datasource"] == p["datasource"] and p["targets"][0]["refId"] == "A"
+    assert p["targets"][0]["rawQuery"] is True and p["targets"][0]["format"]=="table"
+    assert all(override["matcher"]["id"] == "byName" for override in p["fieldConfig"]["overrides"])
+    overrides={x["matcher"]["options"]:x["properties"] for x in p["fieldConfig"]["overrides"]}
+    assert {k:next(v["value"] for v in props if v["id"]=="displayName") for k,props in overrides.items()} == {"signal":"訊號","reading":"今日","bull_rate":"過去偏多準確率","bear_rate":"過去偏空準確率"}
+    reading=overrides["reading"]
+    assert {x["id"] for x in reading} >= {"custom.cellOptions","mappings","thresholds"}
+    assert next(x["value"] for x in reading if x["id"]=="custom.cellOptions")=={"type":"color-background"}
+    assert next(x["value"] for x in reading if x["id"]=="thresholds")=={"mode":"absolute","steps":[{"color":"transparent","value":None}]}
+    assert next(x["value"] for x in reading if x["id"]=="mappings")==[{"type":"value","options":{"偏多":{"color":"red","index":0},"偏空":{"color":"green","index":1},"中性":{"color":"gray","index":2},"資料不足":{"color":"transparent","index":3}}}]
+    sql=p["targets"][0]["rawSql"]
+    assert "FROM index_bar" in sql and "WITH RECURSIVE" in sql
+    assert all(x not in sql for x in ("$","daily_bar","inst_flow","valuation","ticker"))
+    assert "預測" not in pathlib.Path("dashboards/tw-stock-taiex.json").read_text()
