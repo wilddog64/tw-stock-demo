@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.15 (unreleased)
+
+- Explain the TAIEX MA5 signal and split the two 整理 cases in the share dashboard.
+
 ## v0.0.14 (unreleased)
 
 - Add six TAIEX signal readings with per-side historical hit rates and a market baseline to the share dashboard.

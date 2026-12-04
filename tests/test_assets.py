@@ -329,14 +329,14 @@ def test_taiex_share_dashboard_contract():
     ds = {"type": "grafana-postgresql-datasource", "uid": "tw-stock-pg"}
     assert shared["uid"] == "tw-stock-taiex"
     assert shared["title"] == "加權指數 TAIEX — delayed data for demonstration"
-    assert shared["description"] == "TAIEX daily K-line, turnover, an MA5 trend signal and six signals with past hit rates. Delayed data; demo, not investment advice."
+    assert shared["description"] == "TAIEX daily K-line, turnover, an MA5 trend signal with its reasons, and six signals with past hit rates. Delayed data; demo, not investment advice."
     assert shared["time"] == {"from": "now-6M", "to": "now"}
     assert shared["refresh"] == "1m" and shared["timezone"] == "Asia/Taipei"
     assert shared["graphTooltip"] == 1 and shared["schemaVersion"] == 41
     assert shared["templating"] == {"list": []} and shared["annotations"] == {"list": []}
     assert shared["tags"] == ["tw-stock-demo"]
     assert [p["id"] for p in shared["panels"]] == [1, 2, 3, 4, 5]
-    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":8,"h":11},4:{"x":8,"y":15,"w":16,"h":11},5:{"x":0,"y":26,"w":24,"h":10}}
+    assert {p["id"]: p["gridPos"] for p in shared["panels"]} == {1:{"x":0,"y":0,"w":24,"h":9},2:{"x":0,"y":9,"w":24,"h":6},3:{"x":0,"y":15,"w":10,"h":11},4:{"x":10,"y":15,"w":14,"h":11},5:{"x":0,"y":26,"w":24,"h":12}}
     assert _disjoint(shared["panels"])
     for panel in shared["panels"]:
         assert panel["datasource"] == ds
@@ -362,15 +362,14 @@ def test_taiex_share_dashboard_contract():
             assert target["datasource"] == panel["datasource"] and target["refId"] == "A"
     assert not any(a["name"] == "Low" for a in main["annotations"]["list"])
 
-    sql = shared["panels"][2]["targets"][0]["rawSql"]
     sql10 = shared["panels"][3]["targets"][0]["rawSql"]
-    for query in (sql, sql10):
+    for query in (sql10,):
         assert "FROM index_bar WHERE code = 'TAIEX'" in query
         assert "ROWS BETWEEN 4 PRECEDING AND CURRENT ROW" in query
         assert "lag(ma5, 1)" in query and "to_char(trade_date, 'YYYY-MM-DD')" in query
         assert "daily_bar" not in query and "prometheus" not in query and "$code" not in query
         assert query.index("FROM s") < query.index("LIMIT")
-    assert "LIMIT 1" in sql and "LIMIT 10" in sql10
+    assert "LIMIT 10" in sql10 and "$" not in sql10
 
 
 def _walk_dicts(value):
@@ -387,8 +386,8 @@ def test_taiex_scorecard_panel_contract():
     shared=json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
     p=shared["panels"][4]
     assert p["type"]=="table" and p["title"]=="多空訊號與過去準確率 (加權指數) — 僅供參考"
-    assert p["gridPos"]=={"x":0,"y":26,"w":24,"h":10}
-    assert p["description"] == "過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD (9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。過去準確率 = 該訊號出現後，下一個交易日收盤真的上漲（偏多）或下跌（偏空）的比例，n = 計入天數，每邊至少 30 天才顯示。合計列的上漲日／下跌日是同期大盤本身的漲跌比例，可作比較基準。Past statistics, not a forecast. Demo, not investment advice."
+    assert p["gridPos"]=={"x":0,"y":26,"w":24,"h":12}
+    assert p["description"] == "過去統計，不代表未來走勢；僅供示範，非投資建議。訊號：收盤 vs MA5（收盤在5日均線上/下）；MA5 vs MA20（5日均線在20日均線上/下）；MA5 方向（5日均線往上/往下）；價量配合（漲/跌且成交金額大於前5日均額）；KD (9,3,3)（K>D且K<80 偏多，K<D且K>20 偏空）；RSI (14)（50–70 偏多，30–50 偏空）。過去準確率 = 該訊號出現後，下一個交易日收盤真的上漲（偏多）或下跌（偏空）的比例，n = 計入天數，每邊至少 30 天才顯示。合計列的上漲日／下跌日是同期大盤本身的漲跌比例，可作比較基準。整理（回檔）＝收盤在均線下但均線仍上升；整理（反彈）＝收盤在均線上但均線仍下降。Past statistics, not a forecast. Demo, not investment advice."
     assert p["datasource"] == {"type":"grafana-postgresql-datasource","uid":"tw-stock-pg"}
     assert p["targets"][0]["datasource"] == p["datasource"] and p["targets"][0]["refId"] == "A"
     assert p["targets"][0]["rawQuery"] is True and p["targets"][0]["format"]=="table"
@@ -404,3 +403,22 @@ def test_taiex_scorecard_panel_contract():
     assert "FROM index_bar" in sql and "WITH RECURSIVE" in sql
     assert all(x not in sql for x in ("$","daily_bar","inst_flow","valuation","ticker"))
     assert "預測" not in pathlib.Path("dashboards/tw-stock-taiex.json").read_text()
+    assert "買" not in pathlib.Path("dashboards/tw-stock-taiex.json").read_text()
+    assert "賣" not in pathlib.Path("dashboards/tw-stock-taiex.json").read_text()
+    assert "$" not in sql
+
+
+def test_taiex_explanation_panel_contract():
+    d=json.loads(pathlib.Path("dashboards/tw-stock-taiex.json").read_text())
+    p=next(x for x in d["panels"] if x["id"]==3)
+    assert p["type"]=="table" and p["options"]=={"showHeader":False}
+    assert p["fieldConfig"]["defaults"]=={}
+    overrides={x["matcher"]["options"]:x["properties"] for x in p["fieldConfig"]["overrides"]}
+    assert set(overrides)=={"item","text"}
+    assert {x["id"] for x in overrides["item"]}=={"custom.width"}
+    assert overrides["item"][0]["value"]==56
+    assert {x["id"] for x in overrides["text"]}=={"custom.wrapText","custom.cellOptions","mappings","thresholds"}
+    assert p["description"]=="5日均線訊號：收盤在均線上且均線上升為偏多，收盤在均線下且均線下降為偏空，其餘為整理。均線升降只看今天收盤與5個交易日前移出的收盤誰高。過去統計不代表未來；僅供示範，非投資建議。"
+    sql=p["targets"][0]["rawSql"]
+    assert "FROM index_bar" in sql and "$" not in sql and "daily_bar" not in sql
+    assert "lag(close,5)" in sql and "FMMM/FMDD" in sql

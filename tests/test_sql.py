@@ -15,6 +15,143 @@ import pytest
 
 getcontext().prec = 28
 SIGNAL_NAMES = ["收盤 vs MA5", "MA5 vs MA20", "MA5 方向", "價量配合", "KD (9,3,3)", "RSI (14)"]
+MA5_ITEMS = ("訊號", "價格", "均線", "原因", "過去")
+
+
+def _ma5_round(value):
+    return Decimal(value).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+def _ma5_pair(a, b, moving_average=False):
+    """Format a pair at a shared precision, independently of every other pair."""
+    if _ma5_round(a) == _ma5_round(b) and a != b:
+        places = 2
+        if moving_average and a.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) == b.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP):
+            places = 3
+    else:
+        places = 0
+    def fmt(value):
+        if places:
+            return f"{value:,.{places}f}"
+        return f"{_ma5_round(value):,}"
+    return fmt(a), fmt(b)
+
+
+def ma5_explanation_reference(rows):
+    """Spec-first Decimal reference for the five-line public MA5 explanation."""
+    data=[]
+    for i, source in enumerate(rows):
+        close=Decimal(str(source["close"]))
+        window=[Decimal(str(item["close"])) for item in rows[max(0,i-4):i+1]]
+        ma5=sum(window,Decimal(0))/Decimal(len(window))
+        prev=None if i==0 else data[-1]["ma5"]
+        out_index=i-5
+        out_close=Decimal(str(rows[out_index]["close"])) if out_index>=0 else None
+        out_date=rows[out_index]["trade_date"] if out_index>=0 else None
+        price="上" if close>ma5 else "下" if close<ma5 else "平"
+        trend=None if prev is None else "升" if ma5>prev else "降" if ma5<prev else "平"
+        case=None if i+1<6 else ("偏多" if price=="上" and trend=="升" else "偏空" if price=="下" and trend=="降" else "回檔" if price=="下" and trend=="升" else "反彈" if price=="上" and trend=="降" else "不明")
+        data.append({"trade_date":source["trade_date"],"close":close,"ma5":ma5,"ma5_prev":prev,"out_close":out_close,"out_date":out_date,"price":price,"trend":trend,"case":case})
+    if not data:
+        return [["訊號","資料不足"],*[ [item,"需至少 6 個交易日"] for item in MA5_ITEMS[1:]]]
+    current=data[-1]
+    if current["case"] is None:
+        return [["訊號","資料不足"],*[ [item,"需至少 6 個交易日"] for item in MA5_ITEMS[1:]]]
+    label={"回檔":"整理（回檔）","反彈":"整理（反彈）","不明":"整理"}.get(current["case"],current["case"])
+    close_price,ma_price=_ma5_pair(current["close"],current["ma5"],moving_average=True)
+    if current["price"]=="上":
+        price_text=f"收盤 {close_price} 高於均線 {ma_price}，偏強"
+    elif current["price"]=="下":
+        price_text=f"收盤 {close_price} 低於均線 {ma_price}，偏弱"
+    else:
+        price_text=f"收盤 {close_price} 等於均線 {ma_price}"
+    prev_ma,now_ma=_ma5_pair(current["ma5_prev"],current["ma5"],moving_average=True)
+    close_out,out_close=_ma5_pair(current["close"],current["out_close"])
+    date=f"{current['out_date'].month}/{current['out_date'].day}"
+    direction={"升":"上升","降":"下降","平":"持平"}[current["trend"]]
+    relation={"升":"高於","降":"低於","平":"等於"}[current["trend"]]
+    ma_text=f"{prev_ma}→{now_ma} {direction}：今收 {close_out} {relation}移出的 {date} 收盤 {out_close}"
+    reason={"偏多":"價格在均線上且均線上升","偏空":"價格在均線下且均線下降","回檔":"價格在均線下但均線仍上升，方向不一致","反彈":"價格在均線上但均線仍下降，方向不一致","不明":"價格貼近均線或均線持平，方向不明"}[current["case"]]
+    eligible=[row for row in data[:-1] if row["case"] is not None]
+    matching=[row for row in eligible if row["case"]==current["case"]]
+    up=sum(data[row_index+1]["close"]>row["close"] for row_index,row in enumerate(data[:-1]) if row["case"] is not None and row["case"]==current["case"])
+    baseline_pairs=list(zip(data,data[1:]))
+    baseline_up=sum(following["close"]>prior["close"] for prior,following in baseline_pairs)
+    m=len(matching)
+    if m<30:
+        past=f"同樣情況 {m} 次，樣本不足（需 30 次）"
+    else:
+        pct=int((Decimal(100)*Decimal(up)/Decimal(m)).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+        b=len(baseline_pairs)
+        baseline="樣本不足" if b<30 else f"{int((Decimal(100)*Decimal(baseline_up)/Decimal(b)).quantize(Decimal('1'),rounding=ROUND_HALF_UP))}%"
+        past=f"同樣情況 {m} 次，隔日上漲 {pct}%（全部 {baseline}）"
+    return [["訊號",label],["價格",price_text],["均線",ma_text],["原因",reason],["過去",past]]
+
+
+
+def ma5_case_series(rows):
+    closes=[Decimal(str(row["close"])) for row in rows]
+    result=[]
+    for i,close in enumerate(closes):
+        if i<5:
+            result.append(None); continue
+        ma=sum(closes[i-4:i+1],Decimal(0))/Decimal(5)
+        prev=sum(closes[i-5:i],Decimal(0))/Decimal(5)
+        result.append("偏多" if close>ma and ma>prev else "偏空" if close<ma and ma<prev else "回檔" if close<ma and ma>prev else "反彈" if close>ma and ma<prev else "不明")
+    return result
+
+
+def make_ma5_rows(values, start=datetime.date(2026, 1, 1)):
+    return [{"trade_date":start+datetime.timedelta(days=i),"close":Decimal(str(value)),"high":Decimal(str(value)),"low":Decimal(str(value)),"value":100000+i} for i,value in enumerate(values)]
+
+
+def ma5_sample_fixture(target, seed):
+    rng=random.Random(seed)
+    for _ in range(5000):
+        values=[Decimal(rng.randrange(10000,16000))/100 for _ in range(240)]
+        for j in range(20,230,17): values[j]=values[j-1]
+        cases=ma5_case_series([{"close":v} for v in values])
+        if cases[-1]!=target: continue
+        counted=[i for i in range(len(values)-1) if i>=5 and cases[i]==target]
+        if len(counted)<30: continue
+        baseline=[values[i+1]>values[i] for i in range(len(values)-1)]
+        after_warmup=[values[i+1]>values[i] for i in range(5,len(values)-1)]
+        pct=lambda sequence:int((Decimal(100)*sum(sequence)/len(sequence)).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+        if pct(baseline)==pct(after_warmup): continue
+        if not any(values[i]==values[i+1] for i in counted): continue
+        return make_ma5_rows(values)
+    raise AssertionError(f"could not make deterministic {target} fixture")
+
+
+def ma5_29_prefix(rows,target):
+    for length in range(7,len(rows)):
+        prefix=rows[:length]
+        cases=ma5_case_series(prefix)
+        count=sum(cases[i]==target for i in range(len(prefix)-1) if i>=5)
+        if cases[-1]==target and count==29:
+            return prefix
+    raise AssertionError(f"no {target} prefix with 29 past samples")
+
+
+def ma5_hand_cases():
+    pullback_samples=ma5_sample_fixture("回檔",0)
+    rebound_samples=ma5_sample_fixture("反彈",0)
+    return [
+        ("today",[{"trade_date":day,"close":Decimal(value),"high":Decimal(value),"low":Decimal(value),"value":100000+i} for i,(day,value) in enumerate(zip((datetime.date(2026,11,26),datetime.date(2026,11,27),datetime.date(2026,11,30),datetime.date(2026,12,1),datetime.date(2026,12,2),datetime.date(2026,12,3),datetime.date(2026,12,4)),("39151.81","39308.08","41119.55","41540.04","41252.01","42043.09","40963.46")))]),
+        ("rebound",make_ma5_rows([200,0,0,0,0,100],datetime.date(2026,10,1))),
+        ("round_close_ma",make_ma5_rows(["1041.86","1093.79","963.60","1061.33","934.21","1027.81","997.01"])),
+        ("round_ma_integer_only",make_ma5_rows(["1054.74","1024.39","968.79","930.75","1059.86","909.28","1027.73"])),
+        ("round_close_out",make_ma5_rows(["973.30","1085.45","926.78","987.40","1019.56","996.84","1084.95"])),
+        ("round_ma_three_decimals",make_ma5_rows(["957.02","954.60","1040.95","981.31","974.42","914.76","954.61"])),
+        ("round_price_three_decimals",make_ma5_rows(["99.99","100.00","100.00","100.00","100.01","100.00"])),
+        ("flat_up",make_ma5_rows([200,100,100,100,100,200])),
+        ("samples_pullback",pullback_samples),
+        ("samples_pullback_29",ma5_29_prefix(pullback_samples,"回檔")),
+        ("samples_rebound",rebound_samples),
+        ("samples_rebound_29",ma5_29_prefix(rebound_samples,"反彈")),
+        ("bear30",ma5_sample_fixture("偏空",0)),
+        ("zero rows",[]),
+    ]
 
 
 def scorecard_reference(rows, include_indicators=False):
@@ -69,6 +206,7 @@ def scorecard_reference(rows, include_indicators=False):
             row["threshold_margins"].extend([row["close"] - row["prev_close"], row["value"] - row["avg5"]])
         if n >= 9: row["threshold_margins"].extend([row["k"] - row["d"], row["k"] - D(80), row["k"] - D(20)])
         if n >= 15: row["threshold_margins"].extend([row["rsi"] - D(50), row["rsi"] - D(70), row["rsi"] - D(30)])
+        row["ma5_case"] = None if n < 6 else ("偏多" if row["close"] > row["ma5"] and row["ma5"] > row["ma5_prev"] else "偏空" if row["close"] < row["ma5"] and row["ma5"] < row["ma5_prev"] else "回檔" if row["close"] < row["ma5"] and row["ma5"] > row["ma5_prev"] else "反彈" if row["close"] > row["ma5"] and row["ma5"] < row["ma5_prev"] else "不明")
         row["readings"] = [
             direction(n >= 5, row["close"] > row["ma5"], row["close"] < row["ma5"]),
             direction(n >= 20, row["ma5"] > row["ma20"], row["ma5"] < row["ma20"]),
@@ -97,10 +235,89 @@ def scorecard_reference(rows, include_indicators=False):
         counts.append((len(bulls), bull_hits, len(bears), bear_hits))
         reading = latest[i] if data else "資料不足"
         result.append([name, reading, rate(bull_hits, len(bulls)), rate(bear_hits, len(bears))])
+    for case, label in (("回檔", "整理（回檔）"), ("反彈", "整理（反彈）")):
+        sample = [x for x in pairs if x["n"] >= 6 and x["ma5_case"] == case]
+        up_hits = sum(x["close"] < data[x["n"]]["close"] for x in sample)
+        down_hits = sum(x["close"] > data[x["n"]]["close"] for x in sample)
+        today_case = data[-1]["ma5_case"] if data else None
+        reading = "今日" if today_case == case else "—"
+        result.append([label, reading, f"隔日上漲 {(D(100)*up_hits/len(sample)).quantize(D('1'), rounding=ROUND_HALF_UP)}% (n={len(sample)})" if len(sample)>=30 else f"樣本不足 (n={len(sample)})", f"隔日下跌 {(D(100)*down_hits/len(sample)).quantize(D('1'), rounding=ROUND_HALF_UP)}% (n={len(sample)})" if len(sample)>=30 else f"樣本不足 (n={len(sample)})"])
     output = (result, counts, [(row["n"], abs(value)) for row in data for value in row["threshold_margins"]])
     if include_indicators:
         return (*output, [(row["k"], row["d"], row["rsi"]) for row in data])
     return output
+
+
+
+def test_ma5_explanation_reference_hand_case_literals_and_properties():
+    expected={
+      "today":[["訊號","整理（回檔）"],["價格","收盤 40,963 低於均線 41,384，偏弱"],["均線","41,053→41,384 上升：今收 40,963 高於移出的 11/27 收盤 39,308"],["原因","價格在均線下但均線仍上升，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "rebound":[["訊號","整理（反彈）"],["價格","收盤 100 高於均線 20，偏強"],["均線","40→20 下降：今收 100 低於移出的 10/1 收盤 200"],["原因","價格在均線上但均線仍下降，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "round_close_ma":[["訊號","整理（反彈）"],["價格","收盤 997.01 高於均線 996.79，偏強"],["均線","1,016→997 下降：今收 997 低於移出的 1/2 收盤 1,094"],["原因","價格在均線上但均線仍下降，方向不一致"],["過去","同樣情況 1 次，樣本不足（需 30 次）"]],
+      "round_ma_integer_only":[["訊號","偏多"],["價格","收盤 1,028 高於均線 979，偏強"],["均線","978.61→979.28 上升：今收 1,028 高於移出的 1/2 收盤 1,024"],["原因","價格在均線上且均線上升"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "round_close_out":[["訊號","整理（反彈）"],["價格","收盤 1,085 高於均線 1,003，偏強"],["均線","1,003.21→1,003.11 下降：今收 1,084.95 低於移出的 1/2 收盤 1,085.45"],["原因","價格在均線上但均線仍下降，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "round_ma_three_decimals":[["訊號","整理（回檔）"],["價格","收盤 955 低於均線 973，偏弱"],["均線","973.208→973.210 上升：今收 954.61 高於移出的 1/2 收盤 954.60"],["原因","價格在均線下但均線仍上升，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "round_price_three_decimals":[["訊號","整理（回檔）"],["價格","收盤 100.000 低於均線 100.002，偏弱"],["均線","100.000→100.002 上升：今收 100.00 高於移出的 1/1 收盤 99.99"],["原因","價格在均線下但均線仍上升，方向不一致"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "flat_up":[["訊號","整理"],["價格","收盤 200 高於均線 120，偏強"],["均線","120→120 持平：今收 200 等於移出的 1/1 收盤 200"],["原因","價格貼近均線或均線持平，方向不明"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]],
+      "zero rows":[["訊號","資料不足"],["價格","需至少 6 個交易日"],["均線","需至少 6 個交易日"],["原因","需至少 6 個交易日"],["過去","需至少 6 個交易日"]],
+    }
+    cases=dict(ma5_hand_cases())
+    for name,literal in expected.items():
+        assert ma5_explanation_reference(cases[name])==literal
+    def latest_pair_values(rows):
+        closes=[Decimal(str(row["close"])) for row in rows]
+        ma=sum(closes[-5:],Decimal(0))/Decimal(5)
+        prev=sum(closes[-6:-1],Decimal(0))/Decimal(5)
+        return closes[-1],ma,prev,closes[-6]
+    c,ma,prev,out=latest_pair_values(cases["round_close_ma"])
+    assert c!=ma and _ma5_round(c)==_ma5_round(ma)
+    c,ma,prev,out=latest_pair_values(cases["round_ma_integer_only"])
+    assert prev!=ma and _ma5_round(prev)==_ma5_round(ma) and _ma5_round(c)!=_ma5_round(out)
+    c,ma,prev,out=latest_pair_values(cases["round_close_out"])
+    assert c!=out and _ma5_round(c)==_ma5_round(out)
+    c,ma,prev,out=latest_pair_values(cases["round_ma_three_decimals"])
+    assert abs(ma-prev)==Decimal("0.002") and ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)==prev.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
+    c,ma,_,_=latest_pair_values(cases["round_price_three_decimals"])
+    assert ma==c+Decimal("0.002") and _ma5_round(ma)==_ma5_round(c) and ma.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)==c.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
+    for name,target,past in (
+        ("samples_pullback","回檔","同樣情況 32 次，隔日上漲 69%（全部 49%）"),
+        ("samples_rebound","反彈","同樣情況 33 次，隔日上漲 42%（全部 48%）"),
+        ("bear30","偏空","同樣情況 92 次，隔日上漲 74%（全部 48%）"),
+    ):
+        rows=cases[name]
+        output=ma5_explanation_reference(rows)
+        assert output[0][1]==("整理（回檔）" if target=="回檔" else "整理（反彈）" if target=="反彈" else "偏空")
+        assert output[4][1]==past
+        if target in ("回檔","反彈"):
+            scorecard=scorecard_reference(rows)[0]
+            matching_row=next(row for row in scorecard if row[0]==("整理（回檔）" if target=="回檔" else "整理（反彈）"))
+            m=past.split(" 次",1)[0].split()[-1]
+            rate=past.split("隔日上漲 ",1)[1].split("（",1)[0]
+            assert matching_row[2]==f"隔日上漲 {rate} (n={m})"
+        case_series=ma5_case_series(rows)
+        assert any(rows[i]["close"]==rows[i+1]["close"] for i in range(len(rows)-1) if case_series[i]==target)
+        full_count=sum(case_series[i]==target for i in range(len(rows)-1) if i>=5)
+        prefix_found=False
+        for length in range(7,len(rows)):
+            prefix=rows[:length]
+            prefix_cases=ma5_case_series(prefix)
+            count=sum(prefix_cases[i]==target for i in range(len(prefix)-1) if i>=5)
+            if prefix_cases[-1]==target and count==29:
+                assert "樣本不足（需 30 次）" in ma5_explanation_reference(prefix)[4][1]
+                prefix_found=True
+                break
+        assert full_count>=30 and prefix_found
+        all_up=sum(rows[i+1]["close"]>rows[i]["close"] for i in range(len(rows)-1))
+        eligible_up=sum(rows[i+1]["close"]>rows[i]["close"] for i in range(5,len(rows)-1))
+        rounded=lambda numerator,denominator:int((Decimal(100)*numerator/denominator).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+        assert rounded(all_up,len(rows)-1)!=rounded(eligible_up,len(rows)-6)
+    for name in ("samples_pullback_29","samples_rebound_29"):
+        prefix=dict(ma5_hand_cases())[name]
+        output=ma5_explanation_reference(prefix)
+        assert "同樣情況 29 次，樣本不足（需 30 次）"==output[4][1]
+        scorecard=scorecard_reference(prefix)[0]
+        label="整理（回檔）" if name.endswith("pullback_29") else "整理（反彈）"
+        assert next(row for row in scorecard if row[0]==label)[2:]==["樣本不足 (n=29)","樣本不足 (n=29)"]
 
 
 def scorecard_fixture(jitter_seed=102):
@@ -175,17 +392,18 @@ def test_scorecard_decimal_reference_fixture_properties():
                for bull_n, hits, bear_n, bear_hits in counts
                for n, hits in ((bull_n, hits), (bear_n, bear_hits)) if n >= 30)
     assert all(margin >= Decimal("0.000001") for _, margin in margins)
-    assert len(expected) == 7 and all(len(row) == 4 for row in expected)
+    assert len(expected) == 9 and all(len(row) == 4 for row in expected)
 
 
 def test_scorecard_reference_hand_case_literals():
     zero, *_ = scorecard_reference([])
-    assert zero == [["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=0)", "樣本不足 (n=0)"]] + [[name, "資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in SIGNAL_NAMES]
+    assert zero == [["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=0)", "樣本不足 (n=0)"]] + [[name, "資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in SIGNAL_NAMES] + [[name, "—", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in ("整理（回檔）", "整理（反彈）")]
     four, *_ = scorecard_reference(scorecard_fixture()[:4])
     assert four[0] == ["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=3)", "樣本不足 (n=3)"]
-    assert all(row[1:] == ["資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for row in four[1:])
+    assert all(row[1:] == ["資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for row in four[1:7])
+    assert all(row[1:] == ["—", "樣本不足 (n=0)", "樣本不足 (n=0)"] for row in four[7:])
     eight, *_ = scorecard_reference(scorecard_fixture()[:8])
-    assert [row[1] for row in eight[1:]] == ["偏多", "資料不足", "偏多", "偏多", "資料不足", "資料不足"]
+    assert [row[1] for row in eight[1:]] == ["偏多", "資料不足", "偏多", "偏多", "資料不足", "資料不足", "—", "—"]
     boundary = None
     for n in range(5, 221):
         output, counts, _ = scorecard_reference(scorecard_fixture()[:n])
@@ -605,18 +823,20 @@ def test_dashboard_sql_against_postgres(tmp_path):
         subprocess.run([*psql_args, "-c", "INSERT INTO index_bar (code,trade_date,open,high,low,close,volume,value,trades,source) VALUES " + ma5_rows], cwd=tmp_path, check=True, capture_output=True, text=True)
 
         def constrained_ma5(query, dates, end_index):
-            return query.replace("FROM index_bar WHERE code = 'TAIEX'", "FROM index_bar WHERE code = 'TAIEX' AND trade_date BETWEEN '%s' AND '%s'" % (dates[0].isoformat(), dates[end_index].isoformat()))
+            source = "FROM index_bar WHERE code = 'TAIEX'"
+            assert query.count(source) == 1
+            return query.replace(source, source + " AND trade_date BETWEEN '%s' AND '%s'" % (dates[0].isoformat(), dates[end_index].isoformat()))
 
         n5 = query_rows(constrained_ma5(ma5_queries[3], ma5_dates, 4))
-        assert len(n5) == 1 and n5[0][2:] == ["", "", "", "資料不足"]
+        assert n5 == [["訊號", "資料不足"], ["價格", "需至少 6 個交易日"], ["均線", "需至少 6 個交易日"], ["原因", "需至少 6 個交易日"], ["過去", "需至少 6 個交易日"]]
         n6 = query_rows(constrained_ma5(ma5_queries[3], ma5_dates, 5))
-        assert len(n6) == 1 and n6[0][2:] == ["103.20", "均線上", "往上", "偏多"]
+        assert n6 == [["訊號","偏多"],["價格","收盤 106 高於均線 103，偏強"],["均線","102→103 上升：今收 106 高於移出的 1/1 收盤 100"],["原因","價格在均線上且均線上升"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]]
         bearish = query_rows(constrained_ma5(ma5_queries[3], ma5_cases[1][0], 5))
-        assert bearish[0][2:] == ["106.80", "均線下", "往下", "偏空"]
+        assert bearish == [["訊號","偏空"],["價格","收盤 104 低於均線 107，偏弱"],["均線","108→107 下降：今收 104 低於移出的 1/20 收盤 110"],["原因","價格在均線下且均線下降"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]]
         flat = query_rows(constrained_ma5(ma5_queries[3], ma5_cases[2][0], 5))
-        assert flat[0][2:] == ["100.00", "貼近均線", "持平", "整理"]
+        assert flat == [["訊號","整理"],["價格","收盤 100 等於均線 100"],["均線","100→100 持平：今收 100 等於移出的 1/30 收盤 100"],["原因","價格貼近均線或均線持平，方向不明"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]]
         lag1 = query_rows(constrained_ma5(ma5_queries[3], ma5_cases[3][0], 5))
-        assert lag1[0][2:] == ["120.00", "均線下", "持平", "整理"]
+        assert lag1 == [["訊號","整理"],["價格","收盤 100 低於均線 120，偏弱"],["均線","120→120 持平：今收 100 等於移出的 2/10 收盤 100"],["原因","價格貼近均線或均線持平，方向不明"],["過去","同樣情況 0 次，樣本不足（需 30 次）"]]
         latest_ten = query_rows(constrained_ma5(ma5_queries[4], ma5_dates, 14))
         assert len(latest_ten) == 10
         assert [row[0] for row in latest_ten] == sorted((day.isoformat() for day in ma5_dates[-10:]), reverse=True)
@@ -638,11 +858,25 @@ def test_dashboard_sql_against_postgres(tmp_path):
             actual = run_scorecard([*psql_args, "-At", "-F", "|"])
             expected, _, _ = scorecard_reference(case_rows)
             assert actual == expected, f"{case_name}: expected {expected!r}, got {actual!r}"
-            assert len(actual) == 7 and all(len(row) == 4 for row in actual)
+            assert len(actual) == 9 and all(len(row) == 4 for row in actual)
             return actual
+
+        explanation_sql = ma5_queries[3]
+        def run_explanation(query_args):
+            result=subprocess.run([*query_args,"-c",explanation_sql],cwd=tmp_path,check=True,capture_output=True,text=True)
+            return [line.split("|") for line in result.stdout.splitlines()]
+        def compare_explanation(case_name,case_rows):
+            replace_scorecard_rows(psql_args,tmp_path,case_rows)
+            expected=ma5_explanation_reference(case_rows)
+            owner=run_explanation([*psql_args,"-At","-F","|"])
+            reader=run_explanation(readonly_args)
+            assert owner==reader==expected, f"{case_name}: expected {expected!r}, owner {owner!r}, grafana_ro {reader!r}"
+            assert len(owner)==5 and all(len(row)==2 for row in owner)
+            return owner
 
         main_rows = scorecard_fixture()
         main_output = compare_scorecard("main fixture", main_rows)
+        compare_explanation("main fixture", main_rows)
         owner_scorecard = run_scorecard([*psql_args, "-At", "-F", "|"])
         reader_scorecard = run_scorecard(readonly_args)
         assert owner_scorecard == reader_scorecard == main_output
@@ -659,16 +893,19 @@ def test_dashboard_sql_against_postgres(tmp_path):
             ("warmup14", scorecard_fixture()[:14]),
             ("latest turnover null", scorecard_case_rows("latest_value_null")),
             ("lagged turnover null", scorecard_case_rows("lagged_value_null")),
+            *ma5_hand_cases(),
         ]
         for case_name, case_rows in cases:
             actual = compare_scorecard(case_name, case_rows)
+            compare_explanation(case_name, case_rows)
             if case_name == "zero rows":
-                assert actual == [["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=0)", "樣本不足 (n=0)"]] + [[name, "資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in SIGNAL_NAMES]
+                assert actual == [["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=0)", "樣本不足 (n=0)"]] + [[name, "資料不足", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in SIGNAL_NAMES] + [[name, "—", "樣本不足 (n=0)", "樣本不足 (n=0)"] for name in ("整理（回檔）", "整理（反彈）")]
             elif case_name == "four rows":
                 assert actual[0] == ["合計", "0 多 / 0 空 / 0 中性", "樣本不足 (n=3)", "樣本不足 (n=3)"]
-                assert all(row[1] == "資料不足" and row[2:] == ["樣本不足 (n=0)", "樣本不足 (n=0)"] for row in actual[1:])
+                assert all(row[1] == "資料不足" and row[2:] == ["樣本不足 (n=0)", "樣本不足 (n=0)"] for row in actual[1:7])
+                assert all(row[1:] == ["—", "樣本不足 (n=0)", "樣本不足 (n=0)"] for row in actual[7:])
             elif case_name == "eight rows":
-                assert [row[1] for row in actual[1:]] == ["偏多", "資料不足", "偏多", "偏多", "資料不足", "資料不足"]
+                assert [row[1] for row in actual[1:]] == ["偏多", "資料不足", "偏多", "偏多", "資料不足", "資料不足", "—", "—"]
             elif case_name == "flat stretch":
                 assert actual[5][1] == "偏空"
             elif case_name == "all rising":
