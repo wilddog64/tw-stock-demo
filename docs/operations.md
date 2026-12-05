@@ -52,8 +52,8 @@ Run the SQL integration tests with `make test-sql`.
 | Task | Command |
 |---|---|
 | Run the daily load now | `kubectl -n stock-demo create job --from=cronjob/stock-demo-daily daily-manual` |
-| Re-run the backfill | `kubectl -n stock-demo delete job stock-demo-backfill && kubectl apply -k .` (Jobs cannot be restarted; on the hub, trigger an ArgoCD sync (`argocd app sync` or the UI); the hook re-creates the Job) |
-| Check a load | `kubectl -n stock-demo logs job/<name> -c export` and `-c load` |
+| Re-run the backfill | `kubectl -n stock-demo delete job stock-demo-backfill --ignore-not-found && kubectl apply -k .` (Jobs cannot be restarted; on the hub, trigger an ArgoCD sync (`argocd app sync` or the UI); the hook re-creates the Job) |
+| Check a load | `kubectl -n stock-demo logs job/<name> -c export` and `-c load` (on the hub the backfill Job exists only while it runs or after it failed; a succeeded run's logs go with it) |
 | Row counts | `kubectl -n stock-demo exec stock-demo-pg-0 -- psql -U stockdemo -d stockdemo -c 'select count(*) from daily_bar'` |
 | Live metrics | `kubectl -n stock-demo port-forward svc/stock-demo-live 8000` then `curl localhost:8000/metrics` |
 

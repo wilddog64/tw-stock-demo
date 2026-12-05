@@ -151,7 +151,7 @@ def test_hub_ready_assets():
     assert job["spec"]["activeDeadlineSeconds"] == 1800
     assert "argocd.argoproj.io/hook" not in cron["metadata"].get("annotations",{})
     assert job["metadata"]["annotations"]["argocd.argoproj.io/hook"]=="Sync"
-    assert job["metadata"]["annotations"]["argocd.argoproj.io/hook-delete-policy"]=="BeforeHookCreation"
+    assert job["metadata"]["annotations"]["argocd.argoproj.io/hook-delete-policy"]=="HookSucceeded,BeforeHookCreation"
     for d in docs:
         kind,name=d["kind"],d["metadata"].get("name")
         wave="0" if (kind,name) in {("Service","stock-demo-pg"),("StatefulSet","stock-demo-pg")} else "1" if name in {"stock-demo-daily","stock-demo-backfill","stock-demo-live"} else None

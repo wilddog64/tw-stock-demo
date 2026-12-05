@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.19 (unreleased)
+
+- The backfill Job is deleted once it succeeds, so the hub app no longer shows OutOfSync after every sync.
+
 ## v0.0.18 (unreleased)
 
 - The 均線趨勢 tile is back to its v0.0.16 height (v0.0.17 stretched it into a large color block).
