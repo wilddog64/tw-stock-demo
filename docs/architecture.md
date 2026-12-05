@@ -41,7 +41,8 @@ pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine`
    creates the tables if needed and upserts each CSV through a temporary staging table.
 2. **Backfill (Job `stock-demo-backfill`, an ArgoCD Sync hook that runs on every sync):** month by month for the last 11 months (the Job passes `--months 11`; the CLI default is 6), so the default 6-month view starts with at least 59 earlier bars for MA60. TWSE
    `STOCK_DAY` per listed stock and `MI_5MINS_HIST` plus `FMTQIK` per month, at least 3 s apart; OTC stocks and failed months fall back to FinMind. It writes
-   prices only (the other CSVs are header-only so the same loader runs).
+   prices only (the other CSVs are header-only so the same loader runs). ArgoCD deletes the Job once it succeeds; a failed Job
+   stays until the next sync.
 3. **Live:** one MIS request per cycle for all stocks, only Mon–Fri 09:00–13:35 Asia/Taipei. Outside those hours the
    poller makes no calls and keeps serving the last values.
 
@@ -77,4 +78,4 @@ syncs it from Vault.
 
 ## ArgoCD ordering
 
-Postgres Service and StatefulSet use sync wave 0; the daily CronJob, backfill Sync hook, and live poller resources use wave 1. The backfill hook is deleted before recreation on each sync so immutable pod templates follow app ConfigMap changes. Postgres readiness checks `pg_isready` before wave 0 is healthy.
+Postgres Service and StatefulSet use sync wave 0; the daily CronJob, backfill Sync hook, and live poller resources use wave 1. The backfill hook is deleted once it succeeds, and a failed one is deleted before recreation on the next sync, so immutable pod templates follow app ConfigMap changes. Postgres readiness checks `pg_isready` before wave 0 is healthy.
