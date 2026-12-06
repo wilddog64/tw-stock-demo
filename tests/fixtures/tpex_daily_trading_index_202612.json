@@ -1,0 +1,34 @@
+[
+ {
+  "Date": "1151201",
+  "TradeVolume": "848673272",
+  "TradeAmount": "186850043125",
+  "NumberOfTransactions": "785490",
+  "TPExIndex": "317.46",
+  "Change": "14.37"
+ },
+ {
+  "Date": "1151202",
+  "TradeVolume": "980560600",
+  "TradeAmount": "220959150643",
+  "NumberOfTransactions": "950085",
+  "TPExIndex": "310.92",
+  "Change": "-6.54"
+ },
+ {
+  "Date": "1151203",
+  "TradeVolume": "845214062",
+  "TradeAmount": "185542206868",
+  "NumberOfTransactions": "784437",
+  "TPExIndex": "324.92",
+  "Change": "14.00"
+ },
+ {
+  "Date": "1151204",
+  "TradeVolume": "883039245",
+  "TradeAmount": "197200886714",
+  "NumberOfTransactions": "869945",
+  "TPExIndex": "317.90",
+  "Change": "-7.02"
+ }
+]
