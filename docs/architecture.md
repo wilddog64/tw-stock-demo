@@ -5,7 +5,7 @@
 ```
                  TWSE / TPEx open data           TWSE MIS (delayed quotes)
                           │                                 │
-              (weekdays 07:30 UTC)                (every 10 s, Taipei trading hours)
+              (weekdays 12:30 UTC)                (every 10 s, Taipei trading hours)
                           ▼                                 ▼
  ┌────────────── CronJob stock-demo-daily ─────┐   ┌── Deployment stock-demo-live ──┐
  │ init: python -m stockdemo.export daily      │   │ python -m stockdemo.live        │
@@ -35,9 +35,9 @@ pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine`
 
 ## Data flow
 
-1. **Daily (CronJob `stock-demo-daily`, `30 7 * * 1-5` UTC = 15:30 Taipei):** the exporter reads `STOCK_DAY_ALL` for
+1. **Daily (CronJob `stock-demo-daily`, `30 12 * * 1-5` UTC = 20:30 Taipei):** the exporter reads `STOCK_DAY_ALL` for
    prices and the latest trade date, then `BWIBBU_ALL` (valuation) and `T86` (institutional flows) for that date, plus `MI_5MINS_HIST` and `FMTQIK` for the latest trade month (also the previous month during days 1–7), and the
-   TPEx daily close for `otc` stocks. It writes `bars.csv`, `valuation.csv`, `flows.csv`, `tickers.csv` and `index.csv`. Then `psql`
+   TPEx daily close, `tpex_mainboard_peratio_analysis` valuation and `tpex_3insti_daily_trading` flows for `otc` stocks. It writes `bars.csv`, `valuation.csv`, `flows.csv`, `tickers.csv` and `index.csv`. Then `psql`
    creates the tables if needed and upserts each CSV through a temporary staging table.
 2. **Backfill (Job `stock-demo-backfill`, an ArgoCD Sync hook that runs on every sync):** month by month for the last 11 months (the Job passes `--months 11`; the CLI default is 6), so the default 6-month view starts with at least 59 earlier bars for MA60. TWSE
    `STOCK_DAY` per listed stock and `MI_5MINS_HIST` plus `FMTQIK` per month, at least 3 s apart; OTC stocks and failed months fall back to FinMind. It writes
@@ -52,7 +52,8 @@ pinned `python:3.13-slim` image. The loader uses the pinned `postgres:17-alpine`
 |---|---|
 | `STOCK_DAY_ALL` fails | `export daily` exits 2; the Job fails after one attempt (`backoffLimit: 0`) and nothing is loaded; the daily run fetches only the newest trading day, so the missed day stays empty unless the Job is re-run by hand before the next trading day or the backfill runs again |
 | The backfill Job fails (load error, or no rows fetched) | The Job makes one attempt (`backoffLimit: 0`), so the fetch is not repeated inside the Job; the Sync hook fails the sync. On the hub, ArgoCD's automated sync retries up to 5 times per revision (k3d-manager ApplicationSet); with `kubectl apply -k` there is no retry |
-| `BWIBBU_ALL`, `T86` or TPEx fails | that CSV is header-only, the rest load, exit 0 (message on stderr) |
+| `BWIBBU_ALL` or `T86` fails | that source contributes no rows; other sources still load (message on stderr) |
+| A TPEx source fails or has older data | other sources still load; the failure or stale date is reported on stderr, and older rows keep their own date |
 | A TWSE backfill month fails | that month comes from FinMind instead |
 | An MIS poll fails | `tw_stock_poll_errors_total` goes up, old values stay, the interval doubles up to 120 s, reset on success |
 | A quote has no top-level trade (`z` is `-`) | report nested last trade (`trade.z`), else bid/ask midpoint, else the one available side, else keep the last price |

@@ -5,7 +5,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 spec:
-  schedule: "30 7 * * 1-5"
+  schedule: "30 12 * * 1-5"
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
   jobTemplate:

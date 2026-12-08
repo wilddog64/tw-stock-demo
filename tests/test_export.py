@@ -234,3 +234,59 @@ def test_backfill_exit_code_ignores_taiex(tmp_path,monkeypatch,fixture_data):
     assert ex.backfill(tmp_path/"stock-empty",months=1,sleeper=lambda s:None)==2
     with (tmp_path/"stock-empty"/"index.csv").open(newline="") as f: rows=list(csv.DictReader(f))
     assert len(rows)==3
+
+
+def test_daily_tpex_sources_and_dates(tmp_path,monkeypatch,fixture_data,capsys):
+    stock=fixture_data("twse_stock_day_all.json")
+    valuation=fixture_data("tpex_peratio_analysis_20261204.json")
+    flows=fixture_data("tpex_3insti_daily_trading_20261204.json")
+    payloads={"STOCK_DAY_ALL":stock,"BWIBBU_ALL":fixture_data("twse_bwibbu_all.json"),"T86":fixture_data("twse_t86_20261127.json"),"tpex_mainboard_daily_close_quotes":fixture_data("tpex_daily_close.json"),"tpex_mainboard_peratio_analysis":valuation,"tpex_3insti_daily_trading":flows,"MI_5MINS_HIST":{"stat":"OK","data":[]},"FMTQIK":{"stat":"OK","data":[]}}
+    calls=[]; failures=set()
+    def fake(url):
+        calls.append(url)
+        for key,value in payloads.items():
+            if key in url:
+                if key in failures: raise OSError("offline")
+                return value
+        raise AssertionError(url)
+    monkeypatch.setattr(ex.fetch,"get_json",fake)
+    def run(tickers, name):
+        monkeypatch.setenv("STOCKDEMO_TICKERS",tickers); calls.clear()
+        result=ex.daily(tmp_path/name,sleeper=lambda _:None)
+        err=capsys.readouterr().err
+        def rows(file):
+            with (tmp_path/name/file).open(newline="") as f: return list(csv.DictReader(f))
+        return result,err,rows("valuation.csv"),rows("flows.csv")
+    result,err,vals,net=run("2330:tse,6488:otc,5347:otc","both")
+    assert result==0
+    assert any(r==dict(code="6488",trade_date="2026-12-04",pe="32.55",dividend_yield="1.33",pb="2.09") for r in vals)
+    assert any(r==dict(code="6488",trade_date="2026-12-04",foreign_net="-810174",trust_net="905",dealer_net="-106151",total_net="-915420") for r in net)
+    assert any(r["code"]=="2330" for r in vals) and any(r["code"]=="2330" for r in net)
+    assert sum("tpex_mainboard_peratio_analysis" in u for u in calls)==1 and sum("tpex_3insti_daily_trading" in u for u in calls)==1
+    assert "not yet published" not in err
+    result,err,vals,net=run("6488:otc","otc")
+    assert result==0 and any(r["code"]=="6488" for r in vals) and any(r["code"]=="6488" for r in net)
+    run("2330:tse","tse")
+    assert not any("tpex_mainboard_peratio_analysis" in u or "tpex_3insti_daily_trading" in u for u in calls)
+    for failure in ("tpex_mainboard_peratio_analysis","tpex_3insti_daily_trading","BWIBBU_ALL","T86"):
+        failures.add(failure)
+        result,err,vals,net=run("2330:tse,6488:otc",failure)
+        assert result==0 and "offline" in err
+        assert any(r["code"]=="6488" for r in (net if failure=="tpex_mainboard_peratio_analysis" else vals))
+        if failure.startswith("tpex_"):
+            assert any(r["code"]=="2330" for r in vals) and any(r["code"]=="2330" for r in net)
+        failures.clear()
+    failures.add("STOCK_DAY_ALL")
+    result,err,vals,net=run("2330:tse,6488:otc","bars-fail")
+    assert result==2 and any(r["code"]=="6488" for r in vals) and any(r["code"]=="6488" for r in net)
+    failures.clear()
+    for date_value,expected in (("1151207",True),("1151204",False),("1151203",False)):
+        payloads["STOCK_DAY_ALL"]=[dict(r,Date=date_value) for r in stock]
+        result,err,vals,net=run("2330:tse,6488:otc",date_value)
+        assert ("not yet published" in err)==expected
+        if expected:
+            assert err.count("not yet published")==2 and "data date 2026-12-04, latest 2026-12-07" in err
+            assert any(r["trade_date"]=="2026-12-04" and r["code"]=="6488" for r in vals+net)
+    payloads["STOCK_DAY_ALL"]=[dict(r,Date="1151207") for r in stock]
+    payloads["tpex_mainboard_peratio_analysis"]=[]; payloads["tpex_3insti_daily_trading"]=[]
+    assert "not yet published" not in run("2330:tse,6488:otc","empty")[1]
