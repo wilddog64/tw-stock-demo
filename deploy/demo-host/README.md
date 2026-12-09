@@ -4,10 +4,20 @@ Run these steps on the demo VM using the checkout at the v0.0.21 head.
 
 1. As the VM operator, run `sudo bash deploy/demo-host/bootstrap.sh install`. This checks the host, installs the pinned k3s release, creates the platform namespaces and policies, provisions secrets, and writes the deployer kubeconfig for the invoking user.
 2. In the Tailscale admin console, grant `group:operator` access to `tag:kgi` on TCP 30300. Keep public access closed.
-3. As the deployer identity, run `bash deploy/demo-host/deploy.sh` with `KUBECONFIG=~/.kube/config`.
+3. As the deployer identity, run `bash deploy/demo-host/deploy.sh deploy` with `KUBECONFIG=~/.kube/config`. `status` shows the recorded refs; `rollback` reapplies the previous ref, or the current ref after a failed deploy. Rollback affects workloads only: it does not prune objects added later or undo schema/data changes. Keep schema changes expand-only; use a database restore for destructive data or schema mistakes.
 4. The operator runs `sudo bash deploy/demo-host/bootstrap.sh check` and reviews the PASS/FAIL output. Renew the deployer token before each demo with `sudo bash deploy/demo-host/bootstrap.sh renew-token`.
 5. The operator logs in to Grafana and creates a Viewer account for the friend. Give that password to him directly; do not grant admin access before a contract.
 
 The admin password is requested at a hidden prompt on initial setup. Grafana reads it only when its data volume is empty; later password changes go through Grafana or `grafana cli admin reset-admin-password`.
+
+## Database backup and restore
+
+The nightly backup runs at 20:00 UTC and keeps the seven newest dumps on the VM's 2Gi backup volume. These copies cover bad deploys, writes, and corruption, but not loss of the VM. Run `deploy.sh backup-now` to take a dump immediately; `deploy.sh backups` prints the latest successful backup's kept list and sizes.
+
+Rehearse a restore with `deploy.sh restore stockdemo-YYYYMMDDTHHMMSSZ.dump`. It restores into `stockdemo_restore_check`, compares exact row counts, then removes that scratch database. Run `backup-now` immediately before a drill because counts can differ from rows written since the last dump. To restore live data, explicitly set `DEMO_HOST_CONFIRM_RESTORE=stockdemo` and add `--to stockdemo`. This pauses scheduled jobs and Grafana while the atomic restore runs, then restores their prior running state. Backups are on the same VM; off-host copies are required before collecting non-re-fetchable KGI intraday data.
+
+## Restore the k3s datastore
+
+The bootstrap install saves a root-only copy before acting on an existing datastore. To restore manually, stop k3s; move the current `/var/lib/rancher/k3s/server/db/` aside (do not merge SQLite WAL files); copy `db/`, `token`, `cred/`, and `tls/` from one `/var/lib/demo-host-backups/k3s-*` copy back to their original locations; then start k3s. Uninstall also removes `/var/lib/demo-host-backups`.
 
 To uninstall, run `/usr/local/bin/k3s-uninstall.sh`, remove `/etc/systemd/system/k3s.service.d/10-after-tailscale.conf`, `/etc/rancher/k3s/config.yaml`, the `cni0` ufw rule, and `~/.kube/config`, then remove the Tailscale TCP 30300 grant.

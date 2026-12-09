@@ -1,0 +1,82 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stock-demo-pg-backups
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 2Gi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: stock-demo-pg-backup
+spec:
+  schedule: "0 20 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels: {app: stock-demo-pg-backup}
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 604800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: backup
+              image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+              command: [sh, -c]
+              args:
+                - |
+                  set -eu
+                  export LC_ALL=C
+                  exec 9>/backups/.backup.lock
+                  flock -n 9 || { echo 'another backup is running'; exit 1; }
+                  host=${HOSTNAME:-$(hostname)}
+                  ts=$(date -u +%Y%m%dT%H%M%SZ)
+                  partial=/backups/stockdemo-$ts.dump.partial-$host
+                  cleanup() { rm -f -- "$partial"; }
+                  trap cleanup EXIT
+                  pg_dump -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -Fc -f "$partial"
+                  mv -- "$partial" "/backups/stockdemo-$ts.dump"
+                  kept=$(find /backups -maxdepth 1 -type f -name 'stockdemo-*Z.dump' -print | sort -r)
+                  printf '%s\n' "$kept" | tail -n +8 | while IFS= read -r old; do [ -z "$old" ] || rm -f -- "$old"; done
+                  find /backups -maxdepth 1 -type f -name '*.partial-*' -mmin +1440 -delete
+                  find /backups -maxdepth 1 -type f -name 'stockdemo-*Z.dump' -print | sort -r | while IFS= read -r file; do du -h "$file"; done
+              env:
+                - {name: PGHOST, value: stock-demo-pg}
+                - {name: PGUSER, value: stockdemo}
+                - {name: PGDATABASE, value: stockdemo}
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: stock-demo-pg, key: password}}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: 500m, memory: 512Mi}
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 70
+                runAsGroup: 70
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+                seccompProfile: {type: RuntimeDefault}
+              volumeMounts:
+                - {name: backups, mountPath: /backups}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: backups
+              persistentVolumeClaim: {claimName: stock-demo-pg-backups}
+            - name: tmp
+              emptyDir: {}

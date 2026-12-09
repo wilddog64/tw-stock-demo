@@ -7,6 +7,7 @@ resources:
   - ../../../deploy/live.yaml
   - grafana.yaml
   - dashboard-provider.yaml
+  - pg-backup.yaml
 configMapGenerator:
   - name: stock-demo-app
     files:

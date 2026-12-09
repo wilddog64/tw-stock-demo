@@ -6,6 +6,8 @@ K3S_VERSION='v1.37.3+k3s1'
 K3S_SHA256='08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c'
 K3S_INSTALL_COMMIT='77c474604bef328a4fd421fd5161c9ab3acedf32'
 K3S_INSTALL_SHA256='ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b'
+K3S_DATA_DIR=${K3S_DATA_DIR:-/var/lib/rancher/k3s}
+BACKUP_DIR=${BACKUP_DIR:-/var/lib/demo-host-backups}
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 ADMIN_KUBECONFIG=${ADMIN_KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
 K3S_BIN_DIR=${K3S_BIN_DIR:-/usr/local/bin}
@@ -15,8 +17,12 @@ OS_RELEASE=${OS_RELEASE:-/etc/os-release}
 BOOTSTRAP_EUID=${BOOTSTRAP_EUID:-$EUID}
 TEMP_DIRS=("")
 CHECK_PODS=("")
+K3S_PARTIAL_BACKUP=
+K3S_STOPPED_FOR_BACKUP=
 cleanup_temp_dirs() {
   local dir entry
+  if [[ -n ${K3S_PARTIAL_BACKUP:-} ]]; then rm -rf -- "$K3S_PARTIAL_BACKUP" || printf 'WARN: could not remove partial datastore copy\n' >&2; fi
+  if [[ -n ${K3S_STOPPED_FOR_BACKUP:-} ]]; then systemctl start k3s || printf 'WARN: could not restart k3s after datastore copy\n' >&2; fi
   if [[ ${#CHECK_PODS[@]} -gt 1 ]]; then
     for entry in "${CHECK_PODS[@]}"; do
       [[ -z $entry ]] && continue
@@ -29,6 +35,31 @@ trap cleanup_temp_dirs EXIT
 register_temp_dir() { TEMP_DIRS+=("$1"); }
 
 fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
+
+backup_k3s_datastore() {
+  local old_umask ts partial item
+  for item in server/db server/token server/cred server/tls; do [[ -e "$K3S_DATA_DIR/$item" ]] || fail "missing k3s datastore component: $item"; done
+  old_umask=$(umask)
+  umask 077
+  install -d -m 0700 "$BACKUP_DIR"
+  chmod 0700 "$BACKUP_DIR"
+  ts=$(date -u +%Y%m%dT%H%M%SZ)
+  partial="$BACKUP_DIR/k3s-$ts.partial"
+  K3S_PARTIAL_BACKUP=$partial
+  systemctl stop k3s
+  K3S_STOPPED_FOR_BACKUP=1
+  mkdir -m 0700 "$partial"
+  cp -a "$K3S_DATA_DIR/server/db" "$K3S_DATA_DIR/server/token" "$K3S_DATA_DIR/server/cred" "$K3S_DATA_DIR/server/tls" "$partial/"
+  chmod 0700 "$partial"
+  chmod -R go-rwx "$partial"
+  chmod 0600 "$partial/token"
+  mv -- "$partial" "$BACKUP_DIR/k3s-$ts"
+  K3S_PARTIAL_BACKUP=
+  systemctl start k3s
+  K3S_STOPPED_FOR_BACKUP=
+  find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name 'k3s-*Z' -print | sort -r | tail -n +4 | while IFS= read -r item; do [[ -z $item ]] || rm -rf -- "$item"; done
+  umask "$old_umask"
+}
 
 preflight() {
   # shellcheck source=/etc/os-release
@@ -142,8 +173,10 @@ install_k3s() {
   local current work tsconfig
   if current=$(k3s --version 2>/dev/null); then
     [[ $current == *"$K3S_VERSION"* ]] || fail 'another k3s version is already installed'
+    if [[ -d "$K3S_DATA_DIR/server/db" ]]; then backup_k3s_datastore; fi
     return
   fi
+  if [[ -d "$K3S_DATA_DIR/server/db" ]]; then backup_k3s_datastore; fi
   work=$(mktemp -d)
   register_temp_dir "$work"
   curl -fsSLo "$work/k3s" "https://github.com/k3s-io/k3s/releases/download/$K3S_VERSION/k3s"
