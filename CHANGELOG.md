@@ -95,3 +95,7 @@
 - Offline tests against responses captured on 2026-11-30.
 - Review fixes: backfill output now loads, foreign net includes foreign dealers, TPEx trade counts, real company names
   kept across backfills, input hardening, `PGDATA` subdirectory.
+
+## v0.0.21 (unreleased)
+
+- Add a private, single-node k3s demo host overlay with pinned bootstrap, isolated collector namespace, deployer identity, and TAIEX-only Grafana.

@@ -1,0 +1,72 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: stock-demo
+resources:
+  - ../../../deploy/postgres.yaml
+  - ../../../deploy/jobs.yaml
+  - ../../../deploy/live.yaml
+  - grafana.yaml
+  - dashboard-provider.yaml
+configMapGenerator:
+  - name: stock-demo-app
+    files:
+      - __init__.py=../../../stockdemo/__init__.py
+      - config.py=../../../stockdemo/config.py
+      - parse.py=../../../stockdemo/parse.py
+      - fetch.py=../../../stockdemo/fetch.py
+      - export.py=../../../stockdemo/export.py
+      - live.py=../../../stockdemo/live.py
+      - schema.sql=../../../sql/schema.sql
+      - load.sql=../../../sql/load.sql
+      - roles.sql=../../../sql/roles.sql
+  - name: tw-stock-taiex-dashboard
+    files:
+      - tw-stock-taiex.json=../../../dashboards/tw-stock-taiex.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+patches:
+  - target: {version: v1, kind: Namespace, name: stock-demo}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: stock-demo
+  - target: {group: apps, version: v1, kind: Deployment, name: stock-demo-live}
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: stock-demo-live
+  - target: {version: v1, kind: Service, name: stock-demo-live}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: stock-demo-live
+  - target: {group: monitoring.coreos.com, version: v1, kind: ServiceMonitor, name: stock-demo-live}
+    patch: |-
+      $patch: delete
+      apiVersion: monitoring.coreos.com/v1
+      kind: ServiceMonitor
+      metadata:
+        name: stock-demo-live
+  - target: {version: v1, kind: ConfigMap, name: tw-stock-demo-dashboard-v2}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: tw-stock-demo-dashboard-v2
+  - target: {group: batch, version: v1, kind: Job, name: stock-demo-backfill}
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: stock-demo-backfill
+        labels:
+          demo-host/phase: backfill

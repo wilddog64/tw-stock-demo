@@ -1,0 +1,6 @@
+disable: [traefik, servicelb]
+flannel-backend: host-gw
+secrets-encryption: true
+write-kubeconfig-mode: "0600"
+kube-proxy-arg: ["nodeport-addresses=TS_IP/32"]
+kube-apiserver-arg: ["enable-admission-plugins=NodeRestriction,DenyServiceExternalIPs"]

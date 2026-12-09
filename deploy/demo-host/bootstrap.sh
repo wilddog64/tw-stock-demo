@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+set -euo pipefail
+set +x
+
+K3S_VERSION='v1.37.3+k3s1'
+K3S_SHA256='08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c'
+K3S_INSTALL_COMMIT='77c474604bef328a4fd421fd5161c9ab3acedf32'
+K3S_INSTALL_SHA256='ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b'
+ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+ADMIN_KUBECONFIG=${ADMIN_KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}
+K3S_BIN_DIR=${K3S_BIN_DIR:-/usr/local/bin}
+ETC_DIR=${ETC_DIR:-/etc}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+OS_RELEASE=${OS_RELEASE:-/etc/os-release}
+BOOTSTRAP_EUID=${BOOTSTRAP_EUID:-$EUID}
+TEMP_DIRS=("")
+CHECK_PODS=("")
+cleanup_temp_dirs() {
+  local dir entry
+  if [[ ${#CHECK_PODS[@]} -gt 1 ]]; then
+    for entry in "${CHECK_PODS[@]}"; do
+      [[ -z $entry ]] && continue
+      kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "${entry%%/*}" delete pod "${entry#*/}" --wait=true >/dev/null 2>&1 || true
+    done
+  fi
+  for dir in "${TEMP_DIRS[@]}"; do [[ -z $dir ]] || rm -rf "$dir"; done
+}
+trap cleanup_temp_dirs EXIT
+register_temp_dir() { TEMP_DIRS+=("$1"); }
+
+fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
+
+preflight() {
+  # shellcheck source=/etc/os-release
+  [[ $(. "$OS_RELEASE" && printf '%s' "${ID:-}") == ubuntu ]] || fail 'Ubuntu required'
+  [[ $(uname -m) == x86_64 ]] || fail 'x86_64 required'
+  [[ $BOOTSTRAP_EUID -eq 0 && -n ${SUDO_USER:-} && $SUDO_USER != root ]] || fail 'run as root through sudo from a non-root user'
+  local ips other
+  ips=$(tailscale ip -4 2>/dev/null) || fail 'Tailscale IPv4 unavailable'
+  [[ $ips =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]] || fail 'Tailscale address is outside 100.64.0.0/10'
+  [[ $(printf '%s\n' "$ips" | wc -l | tr -d ' ') == 1 ]] || fail 'expected one Tailscale IPv4 address'
+  other=$(ip -o -4 addr show | awk '$4 ~ /^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\./ && $2 != "tailscale0" {n++} END {print n+0}')
+  [[ $other == 0 ]] || fail 'another interface has a tailnet-range address'
+  local ufw_status
+  ufw_status=$(ufw status)
+  [[ $ufw_status == *'Status: active'* ]] || fail 'ufw must be active'
+  if sudo -n -u "$SUDO_USER" sudo -k -n true >/dev/null 2>&1; then fail 'SUDO_USER must not have passwordless sudo'; fi
+  TS_IP=${ips%$'\n'*}
+  [[ $TS_IP =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || fail 'invalid tailnet IPv4'
+}
+
+write_platform() { kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f "$ROOT_DIR/deploy/demo-host/platform/namespaces.yaml" -f "$ROOT_DIR/deploy/demo-host/platform/kgi-collector-netpol.yaml" -f "$ROOT_DIR/deploy/demo-host/platform/deployer-rbac.yaml"; }
+
+secret_dir() { umask 077; SECRET_DIR=$(mktemp -d); register_temp_dir "$SECRET_DIR"; }
+apply_secret_key() {
+  local name=$1 key=$2 value=$3
+  printf '%s' "$value" | kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo create secret generic "$name" --from-file="$key=/dev/stdin" --dry-run=client -o yaml | kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f - >/dev/null
+}
+ensure_pg_secret() {
+  local pg grafana
+  if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo get secret stock-demo-pg >/dev/null 2>&1; then
+    pg=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo get secret stock-demo-pg -o 'jsonpath={.data.password}' | base64 -d)
+    grafana=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo get secret stock-demo-pg -o 'jsonpath={.data.grafana_password}' | base64 -d)
+  else
+    pg=$(openssl rand -hex 24); grafana=$(openssl rand -hex 24)
+    printf '%s' "$pg" > "$SECRET_DIR/password"
+    printf '%s' "$grafana" > "$SECRET_DIR/grafana_password"
+    printf '%s' "$pg" | kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo create secret generic stock-demo-pg --from-file=password=/dev/stdin --dry-run=client -o yaml > "$SECRET_DIR/stock-demo-pg-password.yaml"
+    printf '%s' "$grafana" | kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo create secret generic stock-demo-pg --from-file=grafana_password=/dev/stdin --dry-run=client -o yaml > "$SECRET_DIR/stock-demo-pg-grafana.yaml"
+    {
+      cat <<EOF_PG_SECRET
+apiVersion: v1
+kind: Secret
+metadata:
+  name: stock-demo-pg
+  namespace: stock-demo
+type: Opaque
+data:
+EOF_PG_SECRET
+      awk '$1 == "data:" {in_data=1; next} in_data && /^[^ ]/ {exit} in_data {print}' "$SECRET_DIR/stock-demo-pg-password.yaml"
+      awk '$1 == "data:" {in_data=1; next} in_data && /^[^ ]/ {exit} in_data {print}' "$SECRET_DIR/stock-demo-pg-grafana.yaml"
+    } > "$SECRET_DIR/stock-demo-pg.yaml"
+    kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f - < "$SECRET_DIR/stock-demo-pg.yaml" >/dev/null
+  fi
+  printf '%s' "$grafana" > "$SECRET_DIR/grafana_password"
+  cat > "$SECRET_DIR/tw-stock-demo-datasource.yaml" <<EOF_DS
+apiVersion: 1
+datasources:
+  - name: TW Stock (Postgres)
+    uid: tw-stock-pg
+    type: grafana-postgresql-datasource
+    url: stock-demo-pg.stock-demo.svc:5432
+    user: grafana_ro
+    editable: false
+    jsonData: {database: stockdemo, sslmode: disable, postgresVersion: 1700, maxOpenConns: 4, maxIdleConns: 2}
+    secureJsonData: {password: "$grafana"}
+EOF_DS
+  kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo create secret generic tw-stock-demo-grafana-datasource --from-file=tw-stock-demo-datasource.yaml=/dev/stdin --dry-run=client -o yaml < "$SECRET_DIR/tw-stock-demo-datasource.yaml" | kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f - >/dev/null
+  if ! kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo get secret grafana-admin >/dev/null 2>&1; then
+    local first second
+    read -rs -p 'Grafana admin password: ' first; printf '\n' >&2
+    read -rs -p 'Confirm Grafana admin password: ' second; printf '\n' >&2
+    [[ -n $first && $first == "$second" ]] || fail 'passwords empty or do not match'
+    apply_secret_key grafana-admin admin-password "$first"
+  fi
+}
+write_deployer_kubeconfig() {
+  local home token ca dir tmp
+  home=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+  [[ -n $home && -d $home ]] || fail 'could not find deployer home'
+  dir="$home/.kube"; install -d -m 0700 -o "$SUDO_USER" -g "$(id -gn "$SUDO_USER")" "$dir"
+  token=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" create token deployer -n stock-demo --duration=720h)
+  ca=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" config view --raw -o 'jsonpath={.clusters[0].cluster.certificate-authority-data}')
+  tmp=$(mktemp "$dir/config.XXXXXX")
+  umask 077
+  cat > "$tmp" <<EOF_KCFG
+apiVersion: v1
+kind: Config
+clusters:
+- name: k3s
+  cluster:
+    certificate-authority-data: $ca
+    server: https://127.0.0.1:6443
+contexts:
+- name: deployer@k3s
+  context:
+    cluster: k3s
+    namespace: stock-demo
+    user: deployer
+current-context: deployer@k3s
+users:
+- name: deployer
+  user:
+    token: $token
+EOF_KCFG
+  chown "$SUDO_USER:$(id -gn "$SUDO_USER")" "$tmp"
+  chmod 0600 "$tmp"
+  mv -f "$tmp" "$dir/config"
+  date -u -d '+30 days' '+Deployer token expires approximately %Y-%m-%d UTC'
+}
+install_k3s() {
+  local current work tsconfig
+  if current=$(k3s --version 2>/dev/null); then
+    [[ $current == *"$K3S_VERSION"* ]] || fail 'another k3s version is already installed'
+    return
+  fi
+  work=$(mktemp -d)
+  register_temp_dir "$work"
+  curl -fsSLo "$work/k3s" "https://github.com/k3s-io/k3s/releases/download/$K3S_VERSION/k3s"
+  curl -fsSLo "$work/install.sh" "https://raw.githubusercontent.com/k3s-io/k3s/$K3S_INSTALL_COMMIT/install.sh"
+  printf '%s  %s\n' "$K3S_SHA256" "$work/k3s" | sha256sum -c - >/dev/null || fail 'k3s binary hash mismatch'
+  printf '%s  %s\n' "$K3S_INSTALL_SHA256" "$work/install.sh" | sha256sum -c - >/dev/null || fail 'installer hash mismatch'
+  install -m 0755 "$work/k3s" "$K3S_BIN_DIR/k3s"
+  install -d -m 0755 "$ETC_DIR/rancher/k3s"
+  tsconfig=$(sed "s/TS_IP/$TS_IP/g" "$ROOT_DIR/deploy/demo-host/k3s-config.yaml")
+  printf '%s\n' "$tsconfig" > "$ETC_DIR/rancher/k3s/config.yaml"
+  chmod 0600 "$ETC_DIR/rancher/k3s/config.yaml"
+  install -d -m 0755 "$SYSTEMD_DIR/k3s.service.d"
+  install -m 0644 "$ROOT_DIR/deploy/demo-host/k3s-after-tailscale.conf" "$SYSTEMD_DIR/k3s.service.d/10-after-tailscale.conf"
+  INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_VERSION="$K3S_VERSION" sh "$work/install.sh"
+  systemctl daemon-reload
+  systemctl restart k3s
+}
+install_host() {
+  preflight
+  install_k3s
+  ufw allow in on cni0
+  local elapsed=0
+  until kubectl --kubeconfig "$ADMIN_KUBECONFIG" get nodes >/dev/null 2>&1; do
+    if (( elapsed >= 180 )); then fail 'k3s API did not become ready within 180 seconds'; fi
+    sleep 2
+    elapsed=$((elapsed + 2))
+  done
+  write_platform
+  secret_dir
+  ensure_pg_secret
+  write_deployer_kubeconfig
+}
+renew_token() { preflight; write_deployer_kubeconfig; }
+check_cluster() {
+  local tmp ns pod manifest ready
+  local failures=0
+  tmp=$(mktemp -d); register_temp_dir "$tmp"
+  for ns in kgi-collector stock-demo; do
+    pod="demo-netcheck-$ns"
+    CHECK_PODS+=("$ns/$pod")
+    manifest="$tmp/$pod.yaml"
+    cat > "$manifest" <<EOF_CHECK_POD
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $pod
+  namespace: $ns
+spec:
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: probe
+      image: busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+      command: ["sh", "-c", "sleep 300"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+EOF_CHECK_POD
+    if kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f "$manifest" >/dev/null 2>&1 && kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" wait --for=condition=Ready "pod/$pod" --timeout=120s >/dev/null 2>&1; then
+      ready=yes
+    else
+      ready=no
+    fi
+    if [[ $ready != yes ]]; then
+      printf 'FAIL: %s probe pod not ready\n' "$ns"
+      failures=$((failures + 1))
+      kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" delete pod "$pod" --wait=true >/dev/null 2>&1 || true
+      continue
+    fi
+    if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
+      printf 'PASS: %s DNS\n' "$ns"
+    else
+      printf 'FAIL: %s DNS\n' "$ns"; failures=$((failures + 1))
+    fi
+    if [[ $ns == kgi-collector ]]; then
+      if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- nc -z -w 5 1.1.1.1 443 >/dev/null 2>&1; then
+        printf '%s\n' 'FAIL: kgi-collector egress open'; failures=$((failures + 1))
+      else
+        printf '%s\n' 'PASS: kgi-collector egress blocked'
+      fi
+    else
+      if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- nc -z -w 5 1.1.1.1 443 >/dev/null 2>&1; then
+        printf '%s\n' 'PASS: stock-demo egress works (control)'
+      else
+        printf '%s\n' 'FAIL: stock-demo egress unavailable (control)'; failures=$((failures + 1))
+      fi
+    fi
+    kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" delete pod "$pod" --wait=true >/dev/null 2>&1 || true
+  done
+  for mode in privileged hostPath hostNetwork hostPort; do
+    if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo apply --dry-run=server -f - >/dev/null 2>&1 <<EOF_POD
+apiVersion: v1
+kind: Pod
+metadata: {name: demo-security-check}
+spec:
+  hostNetwork: $([[ $mode == hostNetwork ]] && echo true || echo false)
+  containers:
+  - name: check
+    image: busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+    command: [sleep, "1"]
+    securityContext:
+      privileged: $([[ $mode == privileged ]] && echo true || echo false)
+      $([[ $mode == hostPath ]] && echo 'allowPrivilegeEscalation: true' || echo 'allowPrivilegeEscalation: false')
+      $([[ $mode == hostPath ]] && echo 'capabilities: {add: [SYS_ADMIN]}' || echo 'capabilities: {drop: [ALL]}')
+    $([[ $mode == hostPort ]] && echo 'ports: [{containerPort: 80, hostPort: 80}]' || echo 'ports: []')
+  $([[ $mode == hostPath ]] && echo 'volumes: [{name: h, hostPath: {path: /}}]' || echo 'volumes: []')
+EOF_POD
+    then printf 'FAIL: stock-demo allowed %s\n' "$mode"; failures=$((failures + 1)); else printf 'PASS: stock-demo denied %s\n' "$mode"; fi
+  done
+  if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n stock-demo apply --dry-run=server -f - >/dev/null 2>&1 <<'EOF_PLAIN_POD'
+apiVersion: v1
+kind: Pod
+metadata: {name: demo-plain-control}
+spec:
+  containers:
+    - name: check
+      image: busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+      command: [sleep, "1"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+        seccompProfile: {type: RuntimeDefault}
+EOF_PLAIN_POD
+  then printf '%s\n' 'PASS: stock-demo accepts a plain pod (control)'
+  else printf '%s\n' 'FAIL: stock-demo rejects a plain pod (control)'; failures=$((failures + 1)); fi
+  [[ $failures -eq 0 ]]
+}
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  case ${1:-} in
+    install) install_host ;;
+    renew-token) preflight; write_deployer_kubeconfig ;;
+    check) [[ $BOOTSTRAP_EUID -eq 0 ]] || fail 'run check with sudo'; check_cluster ;;
+    *) fail 'usage: bootstrap.sh {install|renew-token|check}' ;;
+  esac
+fi

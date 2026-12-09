@@ -6,7 +6,7 @@ lint:
 
 test-all:
 	$(MAKE) lint
-	REQUIRE_PROMTOOL=1 REQUIRE_NODE=1 python3 -m pytest -q -rs tests
+	REQUIRE_PROMTOOL=1 REQUIRE_NODE=1 REQUIRE_SHELLCHECK=1 python3 -m pytest -q -rs tests
 	$(MAKE) test-sql
 
 test-sql:
