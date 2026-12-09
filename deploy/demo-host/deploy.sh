@@ -9,6 +9,7 @@ record_previous=
 record_attempt=
 record_history=
 restore_patch=0
+restore_status=0
 daily_patch=0
 backup_patch=0
 
@@ -126,14 +127,14 @@ run_restore() {
   done <<< "$active"
   restore_patch=0; daily_patch=0; backup_patch=0
   restore_recover() {
-    local saved=$?; trap - EXIT
+    local saved=$restore_status; trap - EXIT
     [[ $restore_patch == 0 ]] || kubectl -n stock-demo patch deployment grafana --type=merge -p '{"spec":{"replicas":1}}' || printf 'WARN: could not restore Grafana replicas\n' >&2
     [[ $daily_patch == 0 ]] || kubectl -n stock-demo patch cronjob stock-demo-daily --type=merge -p '{"spec":{"suspend":false}}' || printf 'WARN: could not resume stock-demo-daily\n' >&2
     [[ $backup_patch == 0 ]] || kubectl -n stock-demo patch cronjob stock-demo-pg-backup --type=merge -p '{"spec":{"suspend":false}}' || printf 'WARN: could not resume stock-demo-pg-backup\n' >&2
     exit "$saved"
   }
   if [[ $target == stockdemo ]]; then
-    trap restore_recover EXIT
+    trap 'restore_status=$?; restore_recover' EXIT
     local cj suspended
     for cj in stock-demo-daily stock-demo-pg-backup; do
       suspended=$(kubectl -n stock-demo get cronjob "$cj" -o 'jsonpath={.spec.suspend}')
@@ -228,7 +229,7 @@ YAML
   printf 'elapsed seconds: %s\n' "$(( $(date +%s) - start ))"
   local completed; completed=$(kubectl -n stock-demo get job "$name" -o 'jsonpath={.status.conditions[?(@.type=="Complete")].status}') || return 1
   [[ $completed == True ]] || return 1
-  if [[ $target == stockdemo ]]; then restore_recover; fi
+  if [[ $target == stockdemo ]]; then restore_status=0; restore_recover; fi
 }
 case ${1:-deploy} in
   deploy) [[ $# -le 1 ]] || { usage; exit 2; }; run_deploy ;;
