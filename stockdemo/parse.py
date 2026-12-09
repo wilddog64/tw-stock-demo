@@ -108,6 +108,24 @@ def parse_bwibbu(data, allowed=None):
     return out
 
 
+def parse_tpex_peratio(data, allowed=None):
+    allowed=set([x[0] for x in tickers()] if allowed is None else allowed); out=[]
+    for r in data:
+        code=str(r.get("SecuritiesCompanyCode", "")).strip()
+        if code in allowed:
+            out.append(dict(code=code, trade_date=roc_date(r["Date"]), pe=number(r.get("PriceEarningRatio")), dividend_yield=number(r.get("YieldRatio")), pb=number(r.get("PriceBookRatio"))))
+    return out
+
+
+def parse_tpex_3insti(data, allowed=None):
+    allowed=set([x[0] for x in tickers()] if allowed is None else allowed); out=[]
+    for r in data:
+        code=str(r.get("SecuritiesCompanyCode", "")).strip()
+        if code in allowed:
+            out.append(dict(code=code, trade_date=roc_date(r["Date"]), foreign_net=int(number(r["ForeignInvestorsInclude MainlandAreaInvestors-Difference"]) or 0), trust_net=int(number(r["SecuritiesInvestmentTrustCompanies-Difference"]) or 0), dealer_net=int(number(r["Dealers-Difference"]) or 0), total_net=int(number(r["TotalDifference"]) or 0)))
+    return out
+
+
 def parse_t86(data, allowed=None):
     allowed=set(allowed or [x[0] for x in tickers()]); out=[]; d=roc_date(data["date"])
     for r in data.get("data", []):

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.0.20 (unreleased)
+
+- Add TPEx valuation and institutional flows for OTC stocks, with independent source failure and stale-data reporting.
+- Run the daily Job at 12:30 UTC (20:30 Taipei), after the observed TPEx publication times.
+
 ## v0.0.19 (unreleased)
 
 - The backfill Job is deleted once it succeeds, so the hub app no longer shows OutOfSync after every sync.

@@ -132,3 +132,20 @@ def test_taiex_parsers_bad_rows(fixture_data):
 
         assert parser(dict(fx, data=[[d0]])) == empty
         assert parser(dict(fx, data=[blank, None])) == empty
+
+
+def test_tpex_valuation_and_flows(fixture_data):
+    valuation=fixture_data("tpex_peratio_analysis_20261204.json")
+    flows=fixture_data("tpex_3insti_daily_trading_20261204.json")
+    row=parse.parse_tpex_peratio(valuation,["6488"])[0]
+    assert row==dict(code="6488",trade_date=date(2026,12,4),pe=Decimal("32.55"),dividend_yield=Decimal("1.33"),pb=Decimal("2.09"))
+    assert parse.parse_tpex_peratio(valuation,[])==[]
+    raw=next(r for r in flows if r["SecuritiesCompanyCode"]=="6488").copy()
+    raw["ForeignDealers-Difference"]="1000"
+    raw["ForeignInvestorsInclude MainlandAreaInvestors-Difference"]="-809174"
+    raw["Dealers -TotalSell"]="999999"
+    row=parse.parse_tpex_3insti([raw],["6488"])[0]
+    assert (row["foreign_net"],row["trust_net"],row["dealer_net"],row["total_net"])==(-809174,905,-106151,-915420)
+    for key in ("ForeignInvestorsInclude MainlandAreaInvestors-Difference", "SecuritiesInvestmentTrustCompanies-Difference", "Dealers-Difference", "TotalDifference"):
+        broken=raw.copy(); del broken[key]
+        with pytest.raises(KeyError): parse.parse_tpex_3insti([broken],["6488"])

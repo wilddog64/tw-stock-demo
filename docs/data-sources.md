@@ -1,6 +1,6 @@
 # Data sources
 
-All sources are public and need no account. Responses were captured on 2026-11-30 and 2026-12-02 (see `tests/fixtures/README.md`);
+All sources are public and need no account. Responses were captured on 2026-11-30, 2026-12-02 and 2026-12-06 (see `tests/fixtures/README.md`);
 the parsers are written against those exact formats.
 
 | Source | Endpoint | Used for | Official? |
@@ -12,6 +12,8 @@ the parsers are written against those exact formats.
 | TWSE `FMTQIK` | `https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=YYYYMM01&response=json` | monthly market turnover in NT$ | yes (website JSON) |
 | TWSE `STOCK_DAY` | `https://www.twse.com.tw/exchangeReport/STOCK_DAY?response=json&date=YYYYMM01&stockNo=CODE` | one stock, one month of daily bars (backfill) | yes (website JSON) |
 | TPEx OpenAPI | `https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes` | daily close for OTC stocks, company names | yes (open data) |
+| TPEx valuation | `https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis` | OTC P/E, dividend yield, P/B; latest day only, ROC dates | yes (open data) |
+| TPEx institutional trading | `https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading` | OTC institutional net buy/sell in shares; latest day only, ROC dates | yes (open data) |
 | TWSE MIS | `https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw\|otc_6488.tw&json=1&delay=0` | delayed live quotes | **unofficial** |
 | FinMind | `https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=CODE&start_date=…&end_date=…` | backfill fallback | third party, rate-limited |
 
@@ -25,11 +27,12 @@ the parsers are written against those exact formats.
 - **ETFs** (such as 0050) are absent from `BWIBBU_ALL`, so they have no valuation rows.
 - **T86 columns:** foreign net = column 4 (foreign investors excluding foreign dealers) + column 7 (foreign dealers);
   trust = 10; dealers = 11; total = 18. The four add up to the total.
+- **TPEx flows keys:** foreign net uses `ForeignInvestorsInclude MainlandAreaInvestors-Difference` (including foreign dealers); trust uses `SecuritiesInvestmentTrustCompanies-Difference`, dealers use `Dealers-Difference`, and total uses `TotalDifference`. Other keys have irregular spaces and spellings.
 - **MIS fields:** `z` = top-level last trade price (`-` on every snapshot that is not a trade), `trade` = last trade
   object (`t`, `v`, `z`), `y` = previous close, `tlong` = quote time in ms. `b` and `a` contain `_`-separated best
   bids and asks, best first. The poller uses top-level `z` → nested `trade.z` → midpoint → one side → kept price;
   `pz` remains unused.
-- **Publishing times:** TPEx publishes the day's close earlier than TWSE. The CronJob runs at 15:30 Taipei, after both.
+- **Publishing times:** TWSE data is available by 15:30 Taipei. TPEx weekday captures found flows by 08:00 UTC Tuesday and valuation by 10:00 UTC Tuesday; both appeared by 12:00 UTC Monday. The CronJob runs at 12:30 UTC (20:30 Taipei), after the latest observed publication with 30 minutes' margin.
 
 ## Rate limits and etiquette
 

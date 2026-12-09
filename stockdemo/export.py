@@ -2,7 +2,7 @@ import argparse, csv, datetime as dt, sys, time, urllib.parse
 from pathlib import Path
 from . import fetch
 from .config import tickers
-from .parse import parse_stock_day_all, parse_bwibbu, parse_t86, parse_tpex, parse_stock_day, parse_finmind, parse_taiex_hist, parse_fmtqik
+from .parse import parse_stock_day_all, parse_bwibbu, parse_t86, parse_tpex, parse_stock_day, parse_finmind, parse_taiex_hist, parse_fmtqik, parse_tpex_peratio, parse_tpex_3insti
 
 BASE="https://openapi.twse.com.tw/v1/exchangeReport/"
 
@@ -11,6 +11,8 @@ def urls():
     return {
       "bars": BASE+"STOCK_DAY_ALL", "valuation": BASE+"BWIBBU_ALL",
       "flows": "https://www.twse.com.tw/rwd/zh/fund/T86", "tpex":"https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes",
+      "tpex_valuation": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis",
+      "tpex_flows": "https://www.tpex.org.tw/openapi/v1/tpex_3insti_daily_trading",
       "taiex": "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST", "turnover": "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK"}
 
 
@@ -77,6 +79,17 @@ def daily(out, sleeper=time.sleep):
             prev=latest.replace(day=1)-dt.timedelta(days=1)
             index_rows.extend(_index_month(prev.year,prev.month,pace))
         index_rows.extend(_index_month(latest.year,latest.month,pace))
+    otc=[c for c,m in tickers() if m=="otc"]
+    if otc:
+        for label, parser, target in (("valuation", parse_tpex_peratio, vals), ("flows", parse_tpex_3insti, flows)):
+            try:
+                rows=parser(fetch.get_json(urls()["tpex_"+label]), allowed=otc)
+                target.extend(rows)
+                if latest and rows:
+                    newest=max(r["trade_date"] for r in rows)
+                    if newest < latest:
+                        print(f"TPEx {label}: data date {newest}, latest {latest} (not yet published)",file=sys.stderr)
+            except Exception as e: print(f"TPEx {label}: {e}",file=sys.stderr)
     _write(out/"bars.csv",BAR_FIELDS,bars); _write(out/"valuation.csv",VAL_FIELDS,vals); _write(out/"flows.csv",FLOW_FIELDS,flows); _write(out/"tickers.csv",TICKER_FIELDS,_ticker_rows(names)); _write(out/"index.csv",INDEX_FIELDS,_dedupe_index(index_rows))
     return 0 if bars and "bars" not in errs else 2
 
