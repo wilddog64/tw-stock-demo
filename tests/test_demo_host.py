@@ -875,6 +875,7 @@ def test_deploy_order(tmp_path):
     bindir = tmp_path / "bin"; bindir.mkdir()
     write_stub(bindir / "kubectl", r'''
 printf '%s\\n' "$*" >> "$CALL_LOG"
+case " $* " in *" -f - "*) cat >/dev/null ;; esac
 case " $* " in *" wait "*) [[ ${FAIL_WAIT:-0} == 0 ]] || exit 1 ;; esac
 case " $* " in *" kustomize "*) printf 'apiVersion: v1\\nkind: ConfigMap\\nmetadata: {name: fake}\\n' ;; esac
 ''')
@@ -897,6 +898,30 @@ esac
     result = subprocess.run(["/bin/bash", str(HOST / "deploy.sh")], cwd=ROOT, env=env, text=True, capture_output=True)
     assert result.returncode != 0
     assert "logs job/stock-demo-backfill" in pathlib.Path(env["CALL_LOG"]).read_text()
+
+
+def test_deploy_order_survives_slow_manifest_writer(tmp_path):
+    bindir = tmp_path / "bin"; bindir.mkdir()
+    write_stub(bindir / "kubectl", r'''
+printf '%s\\n' "$*" >> "$CALL_LOG"
+case " $* " in *" -f - "*) cat >/dev/null ;; esac
+case " $* " in *" wait "*) [[ ${FAIL_WAIT:-0} == 0 ]] || exit 1 ;; esac
+case " $* " in *" kustomize "*) sleep 0.3; printf 'apiVersion: v1\\nkind: ConfigMap\\nmetadata: {name: fake}\\n' ;; esac
+''')
+    write_stub(bindir / "git", r'''
+case "$*" in
+  *"rev-parse --show-toplevel") printf '%s\n' "$TEST_ROOT" ;;
+  *"status --porcelain") : ;;
+  *"rev-parse HEAD") printf '0123456789012345678901234567890123456789\n' ;;
+  *) exit 0 ;;
+esac
+''')
+    env = os.environ.copy(); env.update({"PATH": f"{bindir}:{os.environ.get('PATH', '/usr/bin:/bin')}", "CALL_LOG": str(tmp_path / "calls"), "FAIL_WAIT": "0", "TEST_ROOT": str(ROOT)})
+    result = subprocess.run(["/bin/bash", str(HOST / "deploy.sh")], cwd=ROOT, env=env, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    calls = pathlib.Path(env["CALL_LOG"]).read_text().splitlines()
+    order = [next(i for i, call in enumerate(calls) if needle in call) for needle in ("delete job stock-demo-backfill", "phase!=backfill", "rollout status statefulset/stock-demo-pg", "rollout status deployment/grafana", "phase=backfill", "wait --for=condition=complete")]
+    assert order == sorted(order)
 
 
 def test_demo_host_files_have_no_host_identifiers():
