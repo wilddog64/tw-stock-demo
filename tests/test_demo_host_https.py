@@ -86,7 +86,7 @@ def test_install_fails_closed(tmp_path, case):
 def test_check_reports_serve_and_funnel(tmp_path):
     env = setup(tmp_path); env['APPARMOR_PROFILES_FILE'] = str(tmp_path / 'profiles'); (tmp_path / 'profiles').write_text('stock-demo-default (enforce)\n')
     bindir = pathlib.Path(env['PATH'].split(os.pathsep)[0])
-    write_stub(bindir / 'kubectl', r'''case " $* " in *"-n kgi-collector"*" exec "*" nc "*) exit 1 ;; *"--dry-run=server"*) body=$(cat); case "$body" in *"hostNetwork: true"*|*"hostPort: 80"*|*"hostPath:"*|*"privileged: true"*) exit 1 ;; esac ;; esac
+    write_stub(bindir / 'kubectl', r'''case " $* " in *" get secret cloudflared-token "*) echo "Error from server (NotFound)" >&2; exit 1 ;; *"-n demo-edge"*" exec "*" nc "*) exit 1 ;; *"-n kgi-collector"*" exec "*" nc "*) exit 1 ;; *"--dry-run=server"*) body=$(cat); case "$body" in *"hostNetwork: true"*|*"hostPort: 80"*|*"hostPath:"*|*"privileged: true"*) exit 1 ;; esac ;; esac
 exit 0
 ''')
     line = 'Tailscale Serve is the tailnet-only HTTPS proxy (Funnel off)'

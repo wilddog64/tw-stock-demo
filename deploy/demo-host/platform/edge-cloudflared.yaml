@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cloudflared, namespace: demo-edge}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: cloudflared}}
+  template:
+    metadata: {labels: {app: cloudflared}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+        appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+          args: [tunnel, --no-autoupdate, --metrics, ":2000", --protocol, http2, run]
+          env:
+            - {name: TUNNEL_TOKEN_FILE, value: /etc/cloudflared/token}
+          volumeMounts:
+            - {name: token, mountPath: /etc/cloudflared, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /ready, port: 2000}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+      volumes:
+        - name: token
+          secret: {secretName: cloudflared-token, defaultMode: 0440}

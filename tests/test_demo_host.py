@@ -794,6 +794,9 @@ def test_bootstrap_kubeconfig_write(tmp_path):
         env, bindir = shell_env(case, TEST_HOME=str(home), TOKEN_CANARY="TOKEN-PRIVATE-CANARY", SUDO_USER=user.pw_name, BOOTSTRAP_EUID="0", OS_RELEASE=str(os_release), TAIL_IP="100.100.1.2", IP_OUTPUT="", UFW_OUTPUT="Status: active")
         write_stub(bindir / "getent", 'printf "%s:x:1000:1000::%s:/bin/bash\\n" "$1" "$TEST_HOME"\n')
         stub_kubectl(bindir)
+        stub = bindir / "kubectl"
+        content = stub.read_text()
+        stub.write_text(content.replace('\n', '\ncase " $* " in *" get secret cloudflared-token "*) echo "Error from server (NotFound)" >&2; exit 1 ;; esac\n', 1))
         write_stub(bindir / "date", 'printf expiry-date\\n\n')
         write_stub(bindir / "uname", 'printf "x86_64\\n"\n')
         write_stub(bindir / "tailscale", r'''case "$*" in
@@ -870,6 +873,8 @@ esac
     write_stub(bindir / "kubectl", r'''
 printf '%s\n' "$*" >> "$CALL_LOG"
 case " $* " in
+  *" get secret cloudflared-token "*) echo "Error from server (NotFound)" >&2; exit 1 ;;
+  *"-n demo-edge"*" exec "*" nc "*) exit 1 ;;
   *" wait "*) case "$*" in *"-n kgi-collector"*) [[ ${FAIL_KGI:-0} == 0 ]] ;; *) exit 0 ;; esac ;;
   *" exec "*"nslookup"*) exit 0 ;;
   *" exec "*"nc -z -w 5 1.1.1.1 443"*) case "$*" in *"-n kgi-collector"*) [[ ${EGRESS_OPEN:-0} == 1 ]] ;; *) exit 0 ;; esac ;;
@@ -946,7 +951,7 @@ esac
 
 
 def test_demo_host_files_have_no_host_identifiers():
-    allowed_ips = {"10.42.0.0/16", "10.43.0.0/16", "100.64.0.0/10", "127.0.0.1", "1.1.1.1"}
+    allowed_ips = {"10.42.0.0/16", "10.43.0.0/16", "100.64.0.0/10", "127.0.0.1", "1.1.1.1", "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22"}
     allowed_hosts = {"github.com", "raw.githubusercontent.com", "grafana.com", "kustomize.config.k8s.io", "monitoring.coreos.com", "networking.k8s.io", "rbac.authorization.k8s.io", "kubernetes.io", "sys.argv"}
     for p in HOST.rglob("*"):
         if not p.is_file():

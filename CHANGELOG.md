@@ -1,5 +1,7 @@
 # Changelog
 
+- Add an Access-protected Cloudflare Tunnel connector for the demo host.
+
 ## v0.0.21 (unreleased)
 
 - Serve demo-host Grafana over tailnet HTTPS (HTTP/2) with gzip; add deploy.sh browser-check.

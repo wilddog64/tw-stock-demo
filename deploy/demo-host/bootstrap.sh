@@ -82,7 +82,35 @@ preflight() {
   [[ $TS_IP =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || fail 'invalid tailnet IPv4'
 }
 
-write_platform() { kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f "$ROOT_DIR/deploy/demo-host/platform/namespaces.yaml" -f "$ROOT_DIR/deploy/demo-host/platform/kgi-collector-netpol.yaml" -f "$ROOT_DIR/deploy/demo-host/platform/deployer-rbac.yaml"; }
+edge_secret_status() {
+  local result
+  if result=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge get secret cloudflared-token -o name 2>&1); then return 0; fi
+  [[ $result == *'NotFound'* ]] && return 1
+  return 2
+}
+write_platform() {
+  kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f "$ROOT_DIR/deploy/demo-host/platform/namespaces.yaml" -f "$ROOT_DIR/deploy/demo-host/platform/edge.yaml" -f "$ROOT_DIR/deploy/demo-host/platform/kgi-collector-netpol.yaml" -f "$ROOT_DIR/deploy/demo-host/platform/deployer-rbac.yaml"
+  local status=0
+  edge_secret_status || status=$?
+  case $status in
+    0) kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge apply -f "$ROOT_DIR/deploy/demo-host/platform/edge-cloudflared.yaml"
+       kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge rollout status deployment/cloudflared --timeout=120s ;;
+    1) : ;;
+    *) fail 'cannot read cloudflared token Secret' ;;
+  esac
+}
+tunnel_token() {
+  local token
+  [[ -t 0 ]] || fail 'tunnel-token needs a terminal'
+  IFS= read -rs -p 'Cloudflare tunnel token: ' token || token=
+  printf '\n' >&2
+  if [[ ! $token =~ ^[A-Za-z0-9+/=_-]{40,}$ ]]; then unset token; fail 'that does not look like a tunnel token'; fi
+  printf '%s' "$token" | kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge create secret generic cloudflared-token --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f - >/dev/null
+  unset token
+  kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge apply -f "$ROOT_DIR/deploy/demo-host/platform/edge-cloudflared.yaml"
+  kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge rollout restart deployment/cloudflared
+  kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge rollout status deployment/cloudflared --timeout=120s
+}
 
 secret_dir() { umask 077; SECRET_DIR=$(mktemp -d); register_temp_dir "$SECRET_DIR"; }
 apply_secret_key() {
@@ -290,7 +318,16 @@ check_cluster() {
   else
     printf '%s\n' 'FAIL: Tailscale Serve is the tailnet-only HTTPS proxy (Funnel off)'; failures=$((failures + 1))
   fi
-  for ns in kgi-collector stock-demo; do
+  local edge_status=0 replicas ready_replicas pods all_pods
+  edge_secret_status || edge_status=$?
+  if [[ $edge_status -eq 1 ]]; then
+    printf '%s\n' 'SKIP: cloudflared (no tunnel token)'
+  elif [[ $edge_status -eq 0 ]] && replicas=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge get deployment cloudflared -o 'jsonpath={.spec.replicas}') && ready_replicas=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge get deployment cloudflared -o 'jsonpath={.status.readyReplicas}') && pods=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge get pods -l app=cloudflared -o name) && all_pods=$(kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n demo-edge get pods -o name) && [[ $replicas == 1 && $ready_replicas == 1 && $(printf '%s\n' "$pods" | grep -c '^pod/' || true) == 1 && $(printf '%s\n' "$all_pods" | grep -c '^pod/' || true) == 1 ]]; then
+    printf '%s\n' 'PASS: cloudflared single connector ready'
+  else
+    printf '%s\n' 'FAIL: cloudflared single connector ready'; failures=$((failures + 1))
+  fi
+  for ns in kgi-collector stock-demo demo-edge; do
     pod="demo-netcheck-$ns"
     CHECK_PODS+=("$ns/$pod")
     manifest="$tmp/$pod.yaml"
@@ -304,15 +341,17 @@ spec:
   restartPolicy: Never
   securityContext:
     runAsNonRoot: true
-    runAsUser: 65534
+    runAsUser: $([[ $ns == demo-edge ]] && echo 65532 || echo 65534)
+$([[ $ns == demo-edge ]] && echo "    runAsGroup: 65532" && echo "    fsGroup: 65532")
     seccompProfile: {type: RuntimeDefault}
-$([[ $ns == stock-demo ]] && echo "    appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}")
+$([[ $ns != kgi-collector ]] && echo "    appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}")
   containers:
     - name: probe
       image: busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
       command: ["sh", "-c", "sleep 300"]
       securityContext:
         allowPrivilegeEscalation: false
+$([[ $ns == demo-edge ]] && echo "        readOnlyRootFilesystem: true")
         capabilities: {drop: [ALL]}
 EOF_CHECK_POD
     if kubectl --kubeconfig "$ADMIN_KUBECONFIG" apply -f "$manifest" >/dev/null 2>&1 && kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" wait --for=condition=Ready "pod/$pod" --timeout=120s >/dev/null 2>&1; then
@@ -321,8 +360,17 @@ EOF_CHECK_POD
       ready=no
     fi
     if [[ $ready != yes ]]; then
-      printf 'FAIL: %s probe pod not ready\n' "$ns"
+      if [[ $ns == demo-edge ]]; then printf '%s\n' 'FAIL: demo-edge denies other egress'; else printf 'FAIL: %s probe pod not ready\n' "$ns"; fi
       failures=$((failures + 1))
+      kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" delete pod "$pod" --wait=true >/dev/null 2>&1 || true
+      continue
+    fi
+    if [[ $ns == demo-edge ]]; then
+      if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- nslookup kubernetes.default.svc.cluster.local >/dev/null 2>&1 && ! kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- nc -z -w 5 1.1.1.1 80 >/dev/null 2>&1 && ! kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- nc -z -w 5 1.1.1.1 443 >/dev/null 2>&1; then
+        printf '%s\n' 'PASS: demo-edge denies other egress'
+      else
+        printf '%s\n' 'FAIL: demo-edge denies other egress'; failures=$((failures + 1))
+      fi
       kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" delete pod "$pod" --wait=true >/dev/null 2>&1 || true
       continue
     fi
@@ -397,7 +445,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case ${1:-} in
     install) install_host ;;
     renew-token) preflight; write_deployer_kubeconfig ;;
+    tunnel-token) [[ $BOOTSTRAP_EUID -eq 0 ]] || fail 'run tunnel-token with sudo'; tunnel_token ;;
     check) [[ $BOOTSTRAP_EUID -eq 0 ]] || fail 'run check with sudo'; check_cluster ;;
-    *) fail 'usage: bootstrap.sh {install|renew-token|check}' ;;
+    *) fail 'usage: bootstrap.sh {install|renew-token|tunnel-token|check}' ;;
   esac
 fi

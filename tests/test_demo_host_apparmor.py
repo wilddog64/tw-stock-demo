@@ -90,7 +90,7 @@ if [[ $1 == -r && ${MODE:-} == ok ]]; then printf 'stock-demo-default (enforce)\
         assert shutil.which('apparmor_parser', path=env['PATH']) is None
     env['MODE'] = mode
     write_stub(bindir/'k3s', 'printf "k3s %s\\n" "$*" >> "$CALL_LOG"; printf "k3s version v1.37.3+k3s1\\n"\n')
-    write_stub(bindir/'kubectl', 'printf "kubectl %s\\n" "$*" >> "$CALL_LOG"\n')
+    write_stub(bindir/'kubectl', 'printf "kubectl %s\\n" "$*" >> "$CALL_LOG"\ncase " $* " in *" get secret cloudflared-token "*) echo "Error from server (NotFound)" >&2; exit 1 ;; esac\n')
     return env
 
 
@@ -130,6 +130,8 @@ esac
 ''')
     write_stub(bindir/'kubectl', r'''printf '%s\n' "$*" >> "$CALL_LOG"
 case " $* " in
+  *" get secret cloudflared-token "*) echo "Error from server (NotFound)" >&2; exit 1 ;;
+  *"-n demo-edge"*" exec "*" nc "*) exit 1 ;;
   *" apply -f "*) for arg in "$@"; do [[ $arg == *demo-netcheck* ]] && cp "$arg" "$CAPTURE_DIR/$(basename "$arg")"; done ;;
   *" exec "*" sh -c "*) printf '%s' "${!#}" > "$CAPTURE_DIR/signal"; exit "$SIGNAL_FAIL" ;;
   *"-n kgi-collector"*" exec "*" nc "*) exit 1 ;;

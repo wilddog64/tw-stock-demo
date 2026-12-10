@@ -48,3 +48,13 @@ To uninstall, run `tailscale serve --https=443 off` and remove TCP 443 from the 
 ## AppArmor
 
 Bootstrap loads a pinned upstream profile so container processes can signal their stacked peers. Pods naming it fail to start if it is missing. When k3s pins containerd >= v2.3.8-k3s1 on 2.3 or >= v2.4.3-k3s1 on 2.4 or later and its /contrib/apparmor/template.go contains the stacked peer rule, remove the profile references and deploy first; then unload and delete the host profile and verify postgres and pg_ctl denials remain at zero.
+
+## Public link (Cloudflare)
+
+1. Create an Access application for the whole hostname with an empty path. Add one Allow policy naming exactly the two approved email addresses and enable one-time-PIN login. Create this application before any route.
+2. Create a remotely managed tunnel and its public hostname route to `http://grafana.stock-demo.svc.cluster.local:3000`. Turn on the route's **Protect with Access** setting and enter the Access application's AUD tag and team name. The connector then validates the Access token at the origin.
+3. Run the one command above. The check reports `SKIP: cloudflared (no tunnel token)`.
+4. On the host, run `sudo bash deploy/demo-host/bootstrap.sh tunnel-token` in a terminal and paste the tunnel token at the prompt.
+5. Run `sudo bash deploy/demo-host/bootstrap.sh check` and confirm the cloudflared check passes.
+
+The Access gate is dashboard state with no recurring probe. Deleting or loosening the Access application makes the Grafana login public; keep Grafana login enabled and anonymous access off. To uninstall, delete the route, tunnel and Access application, then run `kubectl delete ns demo-edge`.
