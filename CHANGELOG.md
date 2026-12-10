@@ -98,5 +98,6 @@
 
 ## v0.0.21 (unreleased)
 
+- Add a one-command operator install, deploy, verification, drill and public-port probe wrapper for the demo host.
 - Add a private, single-node k3s demo host overlay with pinned bootstrap, isolated collector namespace, deployer identity, and TAIEX-only Grafana.
 - Record demo-host deploy refs, add workload rollback and guarded database backup/restore, and copy the k3s datastore before bootstrap reruns.

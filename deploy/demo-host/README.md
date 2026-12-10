@@ -1,5 +1,24 @@
 # Private demo host
 
+## One command
+
+From the operator's Mac, run the wrapper with the SSH alias and exact 40-character commit to install:
+
+```sh
+bash deploy/demo-host/install-remote.sh <ssh-host> <40-hex-ref>
+```
+
+It checks out that commit on the host, runs bootstrap install and check, deploys as the deployer, verifies the recorded
+ref, then prints a phase summary. Type the sudo password in your terminal when prompted (possibly twice); on a first
+install only, bootstrap may also ask for the Grafana admin password. Repeated installs stop and start k3s and rotate
+the oldest datastore backup, and deploy restarts Grafana. Do not run it during a live demo. `--skip-install --drills`
+runs the deploy and scratch-database restore drill without sudo or a terminal, so Claude can run those phases. A drill
+during market hours can report a row-count difference for rows written after the dump.
+
+`make demo-host-install HOST=<ssh-host> REF=<40-hex-ref>` is equivalent. Add `ARGS="--skip-install --drills"` for the
+drill-only form. Set both `PUBLIC_ADDR` and `PROBE_CONTROL_ADDR` to run the public-port probe; the control address
+must be reachable on TCP 30300 before closed ports can pass.
+
 Run these steps on the demo VM using the checkout at the v0.0.21 head.
 
 1. As the VM operator, run `sudo bash deploy/demo-host/bootstrap.sh install`. This checks the host, installs the pinned k3s release, creates the platform namespaces and policies, provisions secrets, and writes the deployer kubeconfig for the invoking user.
