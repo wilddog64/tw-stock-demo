@@ -71,3 +71,57 @@ patches:
         name: stock-demo-backfill
         labels:
           demo-host/phase: backfill
+  - patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: stock-demo-pg
+      spec:
+        template:
+          spec:
+            securityContext:
+              appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}
+  - patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: stock-demo-backfill
+      spec:
+        template:
+          spec:
+            securityContext:
+              appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}
+  - patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: stock-demo-daily
+      spec:
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                securityContext:
+                  appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: grafana
+      spec:
+        template:
+          spec:
+            securityContext:
+              appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}
+  - patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: stock-demo-pg-backup
+      spec:
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                securityContext:
+                  appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.21 (unreleased)
+
+- Load a pinned AppArmor profile for demo-host workloads so container processes can signal each other.
+
 ## v0.0.20 (unreleased)
 
 - Add TPEx valuation and institutional flows for OTC stocks, with independent source failure and stale-data reporting.

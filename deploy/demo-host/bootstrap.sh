@@ -14,6 +14,8 @@ K3S_BIN_DIR=${K3S_BIN_DIR:-/usr/local/bin}
 ETC_DIR=${ETC_DIR:-/etc}
 SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
 OS_RELEASE=${OS_RELEASE:-/etc/os-release}
+APPARMOR_ENABLED_FILE=${APPARMOR_ENABLED_FILE:-/sys/module/apparmor/parameters/enabled}
+APPARMOR_PROFILES_FILE=${APPARMOR_PROFILES_FILE:-/sys/kernel/security/apparmor/profiles}
 BOOTSTRAP_EUID=${BOOTSTRAP_EUID:-$EUID}
 TEMP_DIRS=("")
 CHECK_PODS=("")
@@ -194,8 +196,18 @@ install_k3s() {
   systemctl daemon-reload
   systemctl restart k3s
 }
+install_apparmor_profile() {
+  [[ -f $APPARMOR_ENABLED_FILE && $(cat "$APPARMOR_ENABLED_FILE") == Y ]] || fail 'AppArmor is not enabled'
+  command -v apparmor_parser >/dev/null 2>&1 || fail 'apparmor_parser is required'
+  apparmor_parser -Q -K "$ROOT_DIR/deploy/demo-host/apparmor/stock-demo-default" || fail 'AppArmor profile compile failed'
+  install -d -m 0755 "$ETC_DIR/apparmor.d"
+  install -m 0644 "$ROOT_DIR/deploy/demo-host/apparmor/stock-demo-default" "$ETC_DIR/apparmor.d/stock-demo-default"
+  apparmor_parser -r "$ETC_DIR/apparmor.d/stock-demo-default" || fail 'AppArmor profile load failed'
+  grep -Fxq 'stock-demo-default (enforce)' "$APPARMOR_PROFILES_FILE" || fail 'AppArmor profile not loaded in enforce mode'
+}
 install_host() {
   preflight
+  install_apparmor_profile
   install_k3s
   ufw allow in on cni0
   local elapsed=0
@@ -214,6 +226,11 @@ check_cluster() {
   local tmp ns pod manifest ready
   local failures=0
   tmp=$(mktemp -d); register_temp_dir "$tmp"
+  if grep -Fxq 'stock-demo-default (enforce)' "$APPARMOR_PROFILES_FILE" 2>/dev/null; then
+    printf '%s\n' 'PASS: AppArmor profile stock-demo-default loaded'
+  else
+    printf '%s\n' 'FAIL: AppArmor profile stock-demo-default loaded'; failures=$((failures + 1))
+  fi
   for ns in kgi-collector stock-demo; do
     pod="demo-netcheck-$ns"
     CHECK_PODS+=("$ns/$pod")
@@ -230,6 +247,7 @@ spec:
     runAsNonRoot: true
     runAsUser: 65534
     seccompProfile: {type: RuntimeDefault}
+$([[ $ns == stock-demo ]] && echo "    appArmorProfile: {type: Localhost, localhostProfile: stock-demo-default}")
   containers:
     - name: probe
       image: busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
@@ -253,6 +271,13 @@ EOF_CHECK_POD
       printf 'PASS: %s DNS\n' "$ns"
     else
       printf 'FAIL: %s DNS\n' "$ns"; failures=$((failures + 1))
+    fi
+    if [[ $ns == stock-demo ]]; then
+      if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- sh -c 'sleep 60 & p=$!; kill -TERM "$p" || { kill -9 "$p" 2>/dev/null; exit 1; }; wait "$p"; [ $? -eq 143 ]' >/dev/null 2>&1; then
+        printf '%s\n' 'PASS: stock-demo in-container signal'
+      else
+        printf '%s\n' 'FAIL: stock-demo in-container signal'; failures=$((failures + 1))
+      fi
     fi
     if [[ $ns == kgi-collector ]]; then
       if kubectl --kubeconfig "$ADMIN_KUBECONFIG" -n "$ns" exec "$pod" -- nc -z -w 5 1.1.1.1 443 >/dev/null 2>&1; then

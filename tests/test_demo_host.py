@@ -801,6 +801,9 @@ def test_bootstrap_kubeconfig_write(tmp_path):
         write_stub(bindir / "ufw", 'case "$*" in status) printf "%s\\n" "$UFW_OUTPUT" ;; *) exit 0 ;; esac\n')
         write_stub(bindir / "sudo", 'exit 1\n')
         if mode == "install":
+            env.update({"ETC_DIR": str(case / "etc"), "APPARMOR_ENABLED_FILE": str(case / "aa-enabled"), "APPARMOR_PROFILES_FILE": str(case / "aa-profiles")})
+            (case / "aa-enabled").write_text("Y\n")
+            write_stub(bindir / "apparmor_parser", 'printf "stock-demo-default (enforce)\\n" >> "$APPARMOR_PROFILES_FILE"\n')
             write_stub(bindir / "k3s", 'printf "k3s version v1.37.3+k3s1\\n"\n')
             write_stub(bindir / "openssl", 'printf OPENSSL-CANARY\n')
             command = "install_host"
@@ -845,7 +848,8 @@ case " $* " in *" -k "*) exit 1 ;; *) exit 0 ;; esac
 
 
 def test_check_cluster_skips_egress_when_probe_not_ready(tmp_path):
-    env, bindir = shell_env(tmp_path, BOOTSTRAP_EUID="0", FAIL_KGI="1", EGRESS_OPEN="0")
+    (tmp_path / "aa-profiles").write_text("stock-demo-default (enforce)\n")
+    env, bindir = shell_env(tmp_path, BOOTSTRAP_EUID="0", FAIL_KGI="1", EGRESS_OPEN="0", APPARMOR_PROFILES_FILE=str(tmp_path / "aa-profiles"))
     write_stub(bindir / "kubectl", r'''
 printf '%s\n' "$*" >> "$CALL_LOG"
 case " $* " in

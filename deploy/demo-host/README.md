@@ -39,4 +39,8 @@ Rehearse a restore with `deploy.sh restore stockdemo-YYYYMMDDTHHMMSSZ.dump`. It 
 
 The bootstrap install saves a root-only copy before acting on an existing datastore. To restore manually, stop k3s; move the current `/var/lib/rancher/k3s/server/db/` aside (do not merge SQLite WAL files); copy `db/`, `token`, `cred/`, and `tls/` from one `/var/lib/demo-host-backups/k3s-*` copy back to their original locations; then start k3s. Uninstall also removes `/var/lib/demo-host-backups`.
 
-To uninstall, run `/usr/local/bin/k3s-uninstall.sh`, remove `/etc/systemd/system/k3s.service.d/10-after-tailscale.conf`, `/etc/rancher/k3s/config.yaml`, the `cni0` ufw rule, and `~/.kube/config`, then remove the Tailscale TCP 30300 grant.
+To uninstall, run `/usr/local/bin/k3s-uninstall.sh`, then `sudo apparmor_parser -R /etc/apparmor.d/stock-demo-default` and remove `/etc/apparmor.d/stock-demo-default`; remove `/etc/systemd/system/k3s.service.d/10-after-tailscale.conf`, `/etc/rancher/k3s/config.yaml`, the `cni0` ufw rule, and `~/.kube/config`, then remove the Tailscale TCP 30300 grant.
+
+## AppArmor
+
+Bootstrap loads a pinned upstream profile so container processes can signal their stacked peers. Pods naming it fail to start if it is missing. When k3s pins containerd >= v2.3.8-k3s1 on 2.3 or >= v2.4.3-k3s1 on 2.4 or later and its /contrib/apparmor/template.go contains the stacked peer rule, remove the profile references and deploy first; then unload and delete the host profile and verify postgres and pg_ctl denials remain at zero.
