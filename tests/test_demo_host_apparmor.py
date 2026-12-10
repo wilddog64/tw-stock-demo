@@ -96,7 +96,7 @@ if [[ $1 == -r && ${MODE:-} == ok ]]; then printf 'stock-demo-default (enforce)\
 
 def test_bootstrap_installs_and_loads_profile_before_platform(tmp_path):
     env = setup_install(tmp_path)
-    result = run_bootstrap(tmp_path, 'preflight() { :; }; ensure_pg_secret() { :; }; write_deployer_kubeconfig() { :; }; ufw() { :; }; install_host', env)
+    result = run_bootstrap(tmp_path, 'preflight() { :; }; ensure_pg_secret() { :; }; write_deployer_kubeconfig() { :; }; install_tailscale_serve() { :; }; ufw() { :; }; install_host', env)
     assert result.returncode == 0, result.stderr
     installed = pathlib.Path(env['ETC_DIR'])/'apparmor.d/stock-demo-default'
     assert list(installed.parent.iterdir()) == [installed]
@@ -109,7 +109,7 @@ def test_bootstrap_installs_and_loads_profile_before_platform(tmp_path):
 @pytest.mark.parametrize('mode', ['disabled', 'absent', 'missing', 'compile', 'load', 'unloaded', 'complain', 'ok'])
 def test_bootstrap_fails_closed_without_apparmor(tmp_path, mode):
     env = setup_install(tmp_path, mode)
-    result = run_bootstrap(tmp_path, 'preflight() { :; }; ensure_pg_secret() { :; }; write_deployer_kubeconfig() { :; }; ufw() { :; }; install_host', env)
+    result = run_bootstrap(tmp_path, 'preflight() { :; }; ensure_pg_secret() { :; }; write_deployer_kubeconfig() { :; }; install_tailscale_serve() { :; }; ufw() { :; }; install_host', env)
     calls = pathlib.Path(env['CALL_LOG']).read_text() if pathlib.Path(env['CALL_LOG']).exists() else ''
     assert (result.returncode == 0) == (mode == 'ok')
     if mode != 'ok':
@@ -120,6 +120,14 @@ def test_bootstrap_fails_closed_without_apparmor(tmp_path, mode):
 def test_check_reports_profile_and_signal(tmp_path):
     env, bindir = shell_env(tmp_path, APPARMOR_PROFILES_FILE=tmp_path/'profiles', SIGNAL_FAIL='0')
     (tmp_path/'profiles').write_text('stock-demo-default (enforce)\n')
+    write_stub(bindir/'tailscale', r'''case "$*" in
+  "ip -4") printf '%s\n' '100.100.1.2' ;;
+  "status --json --peers=false") printf '%s\n' '{"Self":{"DNSName":"demo.example-tailnet.ts.net."},"CertDomains":["demo.example-tailnet.ts.net"]}' ;;
+  "serve status --json") printf '%s\n' '{"TCP":{"443":{"HTTPS":true}},"Web":{"demo.example-tailnet.ts.net:443":{"Handlers":{"/":{"Proxy":"http://100.100.1.2:30300"}}}}}' ;;
+  "serve --bg "*) : ;;
+  *) exit 1 ;;
+esac
+''')
     write_stub(bindir/'kubectl', r'''printf '%s\n' "$*" >> "$CALL_LOG"
 case " $* " in
   *" apply -f "*) for arg in "$@"; do [[ $arg == *demo-netcheck* ]] && cp "$arg" "$CAPTURE_DIR/$(basename "$arg")"; done ;;

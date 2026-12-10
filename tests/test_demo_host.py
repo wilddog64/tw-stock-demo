@@ -796,7 +796,16 @@ def test_bootstrap_kubeconfig_write(tmp_path):
         stub_kubectl(bindir)
         write_stub(bindir / "date", 'printf expiry-date\\n\n')
         write_stub(bindir / "uname", 'printf "x86_64\\n"\n')
-        write_stub(bindir / "tailscale", 'printf "%s\\n" "$TAIL_IP"\n')
+        write_stub(bindir / "tailscale", r'''case "$*" in
+  "ip -4") printf '%s\n' '100.100.1.2' ;;
+  "status --json --peers=false") printf '%s\n' '{"Self":{"DNSName":"demo.example-tailnet.ts.net."},"CertDomains":["demo.example-tailnet.ts.net"]}' ;;
+  "serve status --json") printf '%s\n' '{"TCP":{"443":{"HTTPS":true}},"Web":{"demo.example-tailnet.ts.net:443":{"Handlers":{"/":{"Proxy":"http://100.100.1.2:30300"}}}}}' ;;
+  "serve --bg "*) : ;;
+  *) exit 1 ;;
+esac
+''')
+        write_stub(bindir / "timeout", 'shift; "$@"\n')
+        write_stub(bindir / "curl", 'exit 0\n')
         write_stub(bindir / "ip", 'printf "%s\\n" "$IP_OUTPUT"\n')
         write_stub(bindir / "ufw", 'case "$*" in status) printf "%s\\n" "$UFW_OUTPUT" ;; *) exit 0 ;; esac\n')
         write_stub(bindir / "sudo", 'exit 1\n')
@@ -850,6 +859,14 @@ case " $* " in *" -k "*) exit 1 ;; *) exit 0 ;; esac
 def test_check_cluster_skips_egress_when_probe_not_ready(tmp_path):
     (tmp_path / "aa-profiles").write_text("stock-demo-default (enforce)\n")
     env, bindir = shell_env(tmp_path, BOOTSTRAP_EUID="0", FAIL_KGI="1", EGRESS_OPEN="0", APPARMOR_PROFILES_FILE=str(tmp_path / "aa-profiles"))
+    write_stub(bindir / "tailscale", r'''case "$*" in
+  "ip -4") printf '%s\n' '100.100.1.2' ;;
+  "status --json --peers=false") printf '%s\n' '{"Self":{"DNSName":"demo.example-tailnet.ts.net."},"CertDomains":["demo.example-tailnet.ts.net"]}' ;;
+  "serve status --json") printf '%s\n' '{"TCP":{"443":{"HTTPS":true}},"Web":{"demo.example-tailnet.ts.net:443":{"Handlers":{"/":{"Proxy":"http://100.100.1.2:30300"}}}}}' ;;
+  "serve --bg "*) : ;;
+  *) exit 1 ;;
+esac
+''')
     write_stub(bindir / "kubectl", r'''
 printf '%s\n' "$*" >> "$CALL_LOG"
 case " $* " in

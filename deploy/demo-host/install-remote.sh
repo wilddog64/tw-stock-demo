@@ -78,6 +78,9 @@ if [[ ${rows[0]} == PASS && ( ${rows[1]} == PASS || ${rows[1]} == 'SKIP (--skip-
       if grep -Fxq "$status_ref" <<< "$output"; then rows[3]=PASS; else rows[3]='FAIL (rc 1)'; failed=1; fi
     else rc=$?; record 3 "$rc"; fi
   fi
+  if [[ ${rows[3]} == PASS ]]; then
+    if remote "$base && bash deploy/demo-host/deploy.sh browser-check"; then :; else rc=$?; record 3 "$rc"; fi
+  fi
 fi
 if [[ ${rows[3]} == PASS ]]; then
   if (( drills )); then

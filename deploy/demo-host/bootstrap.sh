@@ -205,6 +205,58 @@ install_apparmor_profile() {
   apparmor_parser -r "$ETC_DIR/apparmor.d/stock-demo-default" || fail 'AppArmor profile load failed'
   grep -Fxq 'stock-demo-default (enforce)' "$APPARMOR_PROFILES_FILE" || fail 'AppArmor profile not loaded in enforce mode'
 }
+tailnet_name() {
+  local status
+  status=$(tailscale status --json --peers=false) || return 1
+  printf '%s' "$status" | python3 -c 'from json import load
+from sys import stdin
+from re import fullmatch
+try:
+    name = load(stdin)["Self"]["DNSName"]
+    name = name[:-1] if name[-1:] == "." else name
+    if not fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net", name): raise ValueError()
+    print(name)
+except (ValueError, KeyError, TypeError):
+    exit(1)' || return 1
+}
+serve_config_ok() {
+  local config
+  config=$(tailscale serve status --json) || return 1
+  printf '%s' "$config" | python3 -c 'from json import load
+from sys import stdin, argv
+try:
+    c = load(stdin)
+    assert c["TCP"] == {"443": {"HTTPS": True}} and c["TCP"]["443"]["HTTPS"] is True
+    assert c["Web"] == {argv[1] + ":443": {"Handlers": {"/": {"Proxy": "http://" + argv[2] + ":30300"}}}}
+    assert isinstance(c["AllowFunnel"], dict) and all(c["AllowFunnel"][k] is False for k in c["AllowFunnel"]) if "AllowFunnel" in c else True
+    assert not c["Foreground"] if "Foreground" in c else True
+    assert not c["Services"] if "Services" in c else True
+    assert not any(c[k] for k in c if k not in ("TCP", "Web", "AllowFunnel", "Foreground", "Services"))
+except (ValueError, KeyError, TypeError, AssertionError, AttributeError):
+    exit(1)' "$1" "$2"
+}
+install_tailscale_serve() {
+  local name status domains attempt
+  command -v python3 >/dev/null || fail 'python3 is required'
+  command -v timeout >/dev/null || fail 'timeout is required'
+  command -v curl >/dev/null || fail 'curl is required'
+  name=$(tailnet_name) || fail 'cannot read the tailnet name'
+  status=$(tailscale status --json --peers=false) || fail 'HTTPS certificates are not enabled for this tailnet (admin console: DNS, HTTPS Certificates)'
+  domains=$(printf '%s' "$status" | python3 -c 'from json import load
+from sys import stdin
+try:
+    print("\n".join(load(stdin)["CertDomains"] or []))
+except (ValueError, KeyError, TypeError):
+    exit(1)') || fail 'HTTPS certificates are not enabled for this tailnet (admin console: DNS, HTTPS Certificates)'
+  grep -Fxq -- "$name" <<< "$domains" || fail 'HTTPS certificates are not enabled for this tailnet (admin console: DNS, HTTPS Certificates)'
+  timeout 60 tailscale serve --bg --https=443 "http://$TS_IP:30300" </dev/null || fail 'tailscale serve failed or timed out'
+  serve_config_ok "$name" "$TS_IP" || fail 'tailscale serve config is not the expected tailnet-only HTTPS proxy'
+  for attempt in 1 2 3; do
+    if curl -sS --max-time 60 --resolve "$name:443:$TS_IP" -o /dev/null "https://$name/"; then return 0; fi
+    if [[ $attempt != 3 ]]; then sleep 10 || fail 'certificate warm-up delay failed'; fi
+  done
+  fail 'tailnet HTTPS certificate not ready'
+}
 install_host() {
   preflight
   install_apparmor_profile
@@ -220,6 +272,7 @@ install_host() {
   secret_dir
   ensure_pg_secret
   write_deployer_kubeconfig
+  install_tailscale_serve
 }
 renew_token() { preflight; write_deployer_kubeconfig; }
 check_cluster() {
@@ -230,6 +283,12 @@ check_cluster() {
     printf '%s\n' 'PASS: AppArmor profile stock-demo-default loaded'
   else
     printf '%s\n' 'FAIL: AppArmor profile stock-demo-default loaded'; failures=$((failures + 1))
+  fi
+  local ip name
+  if ip=$(tailscale ip -4) && [[ -n $ip ]] && name=$(tailnet_name) && serve_config_ok "$name" "$ip"; then
+    printf '%s\n' 'PASS: Tailscale Serve is the tailnet-only HTTPS proxy (Funnel off)'
+  else
+    printf '%s\n' 'FAIL: Tailscale Serve is the tailnet-only HTTPS proxy (Funnel off)'; failures=$((failures + 1))
   fi
   for ns in kgi-collector stock-demo; do
     pod="demo-netcheck-$ns"

@@ -36,6 +36,7 @@ spec:
           env:
             - {name: GF_PLUGINS_PREINSTALL, value: volkovlabs-echarts-panel@7.3.0}
             - {name: GF_LOG_MODE, value: console}
+            - {name: GF_SERVER_ENABLE_GZIP, value: "true"}
             - {name: GF_SECURITY_ADMIN_USER, value: admin}
             - name: GF_SECURITY_ADMIN_PASSWORD
               valueFrom: {secretKeyRef: {name: grafana-admin, key: admin-password}}

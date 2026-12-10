@@ -178,7 +178,7 @@ def case1(path, bash="/bin/bash"):
         x=rig(path/str(i)); r=subprocess.run([bash,str(SCRIPT),*args],cwd=ROOT,env=x.env(**extra),input="",text=True,capture_output=True)
         assert r.returncode==2 and x.calls()==[],(args,r.stdout,r.stderr)
     x=rig(path/"valid"); r=x.invoke("--skip-install",bash=bash)
-    assert r.returncode==0 and "checkout: PASS" in r.stdout and len(x.calls())==3
+    assert r.returncode==0 and "checkout: PASS" in r.stdout and len(x.calls())==4
 
 
 def case2(path,bash="/bin/bash"):
@@ -301,7 +301,7 @@ def check_deployer_kubeconfig(x, bash="/bin/bash"):
     assert r.returncode == 0, r.stdout + r.stderr
     calls = [entry for entry in x.read(x.envlog) if entry["argv"][0] == "deploy/demo-host/deploy.sh"]
     assert all(entry["kubeconfig"] == str(x.home / ".kube/config") for entry in calls)
-    assert [entry["argv"][1] for entry in calls] == ["deploy", "status", "backup-now", "backups", "restore"]
+    assert [entry["argv"][1] for entry in calls] == ["deploy", "status", "browser-check", "backup-now", "backups", "restore"]
 
 
 def test_deployer_phases_receive_kubeconfig(tmp_path, monkeypatch):

@@ -2,6 +2,8 @@
 
 ## v0.0.21 (unreleased)
 
+- Serve demo-host Grafana over tailnet HTTPS (HTTP/2) with gzip; add deploy.sh browser-check.
+
 - Fix the one-command install so deploy phases see the deployer kubeconfig.
 - Load a pinned AppArmor profile for demo-host workloads so container processes can signal each other.
 

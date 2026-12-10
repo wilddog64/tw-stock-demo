@@ -13,7 +13,7 @@ restore_status=0
 daily_patch=0
 backup_patch=0
 
-usage() { echo 'usage: deploy.sh [deploy|rollback|status|backup-now|backups|restore <dump> [--to stockdemo_restore_check|--to stockdemo]]' >&2; }
+usage() { echo 'usage: deploy.sh [deploy|rollback|status|browser-check|backup-now|backups|restore <dump> [--to stockdemo_restore_check|--to stockdemo]]' >&2; }
 read_record() {
   local err rc
   err=$(mktemp)
@@ -231,10 +231,36 @@ YAML
   [[ $completed == True ]] || return 1
   if [[ $target == stockdemo ]]; then restore_status=0; restore_recover; fi
 }
+tailnet_name() {
+  local status
+  status=$(tailscale status --json --peers=false) || return 1
+  printf '%s' "$status" | python3 -c 'from json import load
+from sys import stdin
+from re import fullmatch
+try:
+    name = load(stdin)["Self"]["DNSName"]
+    name = name[:-1] if name[-1:] == "." else name
+    if not fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?\.[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net", name): raise ValueError()
+    print(name)
+except (ValueError, KeyError, TypeError):
+    exit(1)' || return 1
+}
+browser_check() {
+  local ip name result code version encoding failures=0
+  result=
+  if ip=$(tailscale ip -4) && [[ -n $ip ]] && name=$(tailnet_name); then
+    result=$(curl -sS --max-time 30 --http2 --resolve "$name:443:$ip" -H 'Accept-Encoding: gzip' -o /dev/null -w '%{http_code} %{http_version} %header{content-encoding}' "https://$name/api/health") || result=
+  fi
+  read -r code version encoding <<< "$result"
+  if [[ ${code:-} == 200 && ${version:-} == 2 ]]; then printf '%s\n' 'PASS: grafana HTTPS over tailnet (HTTP/2)'; else printf '%s\n' 'FAIL: grafana HTTPS over tailnet (HTTP/2)'; failures=$((failures + 1)); fi
+  if [[ ${code:-} == 200 && ${encoding:-} == gzip ]]; then printf '%s\n' 'PASS: grafana responses gzip-compressed'; else printf '%s\n' 'FAIL: grafana responses gzip-compressed'; failures=$((failures + 1)); fi
+  [[ $failures -eq 0 ]]
+}
 case ${1:-deploy} in
   deploy) [[ $# -le 1 ]] || { usage; exit 2; }; run_deploy ;;
   rollback) [[ $# -eq 1 ]] || { usage; exit 2; }; run_rollback ;;
   status) [[ $# -eq 1 ]] || { usage; exit 2; }; run_status ;;
+  browser-check) [[ $# -eq 1 ]] || { usage; exit 2; }; browser_check ;;
   backup-now) [[ $# -eq 1 ]] || { usage; exit 2; }; run_backup_now ;;
   backups) [[ $# -eq 1 ]] || { usage; exit 2; }; run_backups ;;
   restore)
