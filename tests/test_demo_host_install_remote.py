@@ -24,6 +24,9 @@ class Rig:
         self.root = pathlib.Path(path)
         self.home = self.root / "home"
         self.home.mkdir(parents=True)
+        self.local_home = self.root / "local-home"
+        self.local_home.mkdir()
+        assert self.local_home != self.home
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.origin = self.root / "origin.git"
@@ -77,6 +80,7 @@ with open(os.environ['SSH_LOG'],'a') as f:f.write(json.dumps({'argv':a,'host':ho
 n=sum(1 for _ in open(os.environ['SSH_LOG']))
 if os.environ.get('SSH_FAIL_CALL')==str(n):sys.exit(int(os.environ.get('SSH_FAIL_RC','255')))
 env=os.environ.copy(); env['HOME']=os.environ['SCRATCH_HOME']; env['PATH']=os.environ['REMOTE_PATH']
+env.pop('KUBECONFIG',None)
 p=subprocess.run(['/bin/sh','-c',cmd],input=sys.stdin.buffer.read(),env=env,cwd=env['HOME'])
 action=json.load(open(os.environ['ACTIONS'])).get(str(n)); checkout=pathlib.Path(env['HOME'])/os.environ.get('DEMO_HOST_DIR','tw-stock-demo')
 if action=='dirty':
@@ -97,12 +101,15 @@ import json, os, sys
 a=sys.argv[1:]; path=a[0] if a else ''
 if path in ('deploy/demo-host/bootstrap.sh','deploy/demo-host/deploy.sh'):
  with open(os.environ['BASH_LOG'],'a') as f:f.write(json.dumps(a)+'\n')
- with open(os.environ['BASH_ENV_LOG'],'a') as f:f.write(json.dumps({'argv':a,'confirm':os.environ.get('DEMO_HOST_CONFIRM_RESTORE')})+'\n')
+ with open(os.environ['BASH_ENV_LOG'],'a') as f:f.write(json.dumps({'argv':a,'confirm':os.environ.get('DEMO_HOST_CONFIRM_RESTORE'),**({'kubeconfig':os.environ.get('KUBECONFIG')} if path.endswith('deploy.sh') else {})})+'\n')
  verb=a[1] if len(a)>1 else ''
  if path.endswith('bootstrap.sh'):
   if os.environ.get('BOOTSTRAP_FAIL')==verb:sys.exit(23)
   print('PASS: '+verb)
  else:
+  # stub from real capture: demo host, deployer, 2026-12-10 (P1)
+  if os.environ.get('KUBECONFIG')!=os.path.join(os.environ['HOME'],'.kube/config'):
+   print('error: error loading config file "/etc/rancher/k3s/k3s.yaml": open /etc/rancher/k3s/k3s.yaml: permission denied',file=sys.stderr); sys.exit(25)
   if os.environ.get('DEPLOY_FAIL')==verb:sys.exit(24)
   if verb=='status':print('current: '+os.environ.get('STATUS_CURRENT',os.environ['EXPECTED_REF'])+'\nprevious: \nhistory:\n2026-12-09T00:00:00Z '+(os.environ['EXPECTED_REF'] if 'STATUS_CURRENT' in os.environ else os.environ['OTHER_REF'])+' deploy')
   elif verb=='backups':
@@ -124,14 +131,15 @@ sys.exit(1)
 
     def env(self, **extra):
         env = os.environ.copy()
-        for k in ("PUBLIC_ADDR", "PROBE_CONTROL_ADDR", "DEMO_HOST_CONFIRM_RESTORE", "SSH_FAIL_CALL", "SSH_FAIL_RC", "BOOTSTRAP_FAIL", "DEPLOY_FAIL", "STATUS_CURRENT", "NO_DUMPS", "NC_OPEN_PORT", "NC_CONTROL_FAIL"):
+        for k in ("KUBECONFIG", "PUBLIC_ADDR", "PROBE_CONTROL_ADDR", "DEMO_HOST_CONFIRM_RESTORE", "SSH_FAIL_CALL", "SSH_FAIL_RC", "BOOTSTRAP_FAIL", "DEPLOY_FAIL", "STATUS_CURRENT", "NO_DUMPS", "NC_OPEN_PORT", "NC_CONTROL_FAIL"):
             env.pop(k, None)
-        env.update({"PATH": str(self.bin)+os.pathsep+os.environ["PATH"], "HOME": str(self.home), "SCRATCH_HOME": str(self.home),
+        env.update({"PATH": str(self.bin)+os.pathsep+os.environ["PATH"], "HOME": str(self.local_home), "SCRATCH_HOME": str(self.home),
                     "REMOTE_PATH": str(self.bin)+os.pathsep+os.environ["PATH"], "SSH_LOG": str(self.sshlog), "SUDO_LOG": str(self.sudolog),
                     "BASH_LOG": str(self.bashlog), "BASH_ENV_LOG": str(self.envlog), "GIT_LOG": str(self.gitlog), "NC_LOG": str(self.nclog), "ACTIONS": str(self.actions),
                     "DEMO_HOST_REPO_URL": str(self.origin), "DEMO_HOST_DIR": "tw-stock-demo", "EXPECTED_REF": self.head,
                     "OTHER_REF": self.old, "CONTROL_ADDR": "control.example", "DEMO_HOST_ASSUME_TTY": "1", "NC_BIN": str(self.bin/"nc")})
         env.update(extra)
+        assert "KUBECONFIG" not in env or "KUBECONFIG" in extra
         return env
 
     def invoke(self, *flags, bash="/bin/bash", script=SCRIPT, ref=None, **env):
@@ -286,6 +294,48 @@ def test_skip_install_runs_no_sudo(tmp_path):case8(tmp_path)
 def test_deploy_requires_exact_current_line(tmp_path):case9(tmp_path)
 def test_drills_restore_newest_dump_drill_only(tmp_path):case10(tmp_path)
 def test_public_probe(tmp_path):case11(tmp_path)
+
+
+def check_deployer_kubeconfig(x, bash="/bin/bash"):
+    r = x.invoke("--skip-install", "--drills", bash=bash, DEMO_HOST_CONFIRM_RESTORE="stockdemo")
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = [entry for entry in x.read(x.envlog) if entry["argv"][0] == "deploy/demo-host/deploy.sh"]
+    assert all(entry["kubeconfig"] == str(x.home / ".kube/config") for entry in calls)
+    assert [entry["argv"][1] for entry in calls] == ["deploy", "status", "backup-now", "backups", "restore"]
+
+
+def test_deployer_phases_receive_kubeconfig(tmp_path, monkeypatch):
+    monkeypatch.setenv("KUBECONFIG", "/x")
+    x = rig(tmp_path)
+    assert "KUBECONFIG" not in x.env()
+    check_deployer_kubeconfig(x)
+
+
+def test_deploy_fails_like_host_without_kubeconfig(tmp_path):
+    x = rig(tmp_path)
+    x.checkout().mkdir()
+    target = x.checkout() / "deploy/demo-host/deploy.sh"
+    target.parent.mkdir(parents=True)
+    shutil.copy(x.root / "seed/deploy/demo-host/deploy.sh", target)
+    prefix = "cd -- tw-stock-demo && "
+    command = "bash deploy/demo-host/deploy.sh status"
+    message = 'error: error loading config file "/etc/rancher/k3s/k3s.yaml": open /etc/rancher/k3s/k3s.yaml: permission denied'
+    for assignment, extra in (("", {}), ('KUBECONFIG="$HOME/.kube/config" && ', {}),
+                              ('export KUBECONFIG="$HOME/.kube/other" && ', {}),
+                              ("", {"KUBECONFIG": str(x.home / ".kube/config")})):
+        r = run([str(x.bin / "ssh"), "host", prefix + assignment + command], input="", env=x.env(**extra))
+        assert r.returncode == 25 and message in r.stderr
+    r = run([str(x.bin / "ssh"), "host", prefix + 'export KUBECONFIG="$HOME/.kube/config" && ' + command], input="", env=x.env())
+    assert r.returncode == 0 and "current:" in r.stdout
+
+
+def test_install_remote_exports_kubeconfig_under_bash_32(tmp_path, monkeypatch):
+    if not re.search(r"version 3\.2", run(["/bin/bash", "--version"]).stdout):
+        pytest.skip("/bin/bash is not version 3.2")
+    monkeypatch.setenv("KUBECONFIG", "/x")
+    x = rig(tmp_path)
+    assert "KUBECONFIG" not in x.env()
+    check_deployer_kubeconfig(x, bash="/bin/bash")
 
 
 def test_bash_32(tmp_path):

@@ -2,6 +2,7 @@
 
 ## v0.0.21 (unreleased)
 
+- Fix the one-command install so deploy phases see the deployer kubeconfig.
 - Load a pinned AppArmor profile for demo-host workloads so container processes can signal each other.
 
 ## v0.0.20 (unreleased)

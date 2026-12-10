@@ -33,7 +33,7 @@ for arg in "$@"; do case $arg in --skip-install) [[ $skip_install == 0 ]] || fai
 if [[ $skip_install == 0 && ! -t 0 && ${DEMO_HOST_ASSUME_TTY:-} != 1 ]]; then echo 'install requires a terminal' >&2; exit 2; fi
 
 qref=$(quote "$ref") qdir=$(quote "$dir")
-base="cd -- $qdir && KUBECONFIG=\"\$HOME/.kube/config\""
+base="cd -- $qdir && export KUBECONFIG=\"\$HOME/.kube/config\""
 status_ref="current: $ref"
 declare -a names=(checkout install deploy status drills public-probe)
 declare -a rows=( 'NOT RUN (earlier phase failed)' 'NOT RUN (earlier phase failed)' 'NOT RUN (earlier phase failed)' 'NOT RUN (earlier phase failed)' 'NOT RUN (earlier phase failed)' 'NOT RUN (earlier phase failed)' )
