@@ -26,7 +26,7 @@ Open Grafana at `https://<machine>.<tailnet DNS name>/`. Run `bash deploy/demo-h
 Run these steps on the demo VM using the checkout at the v0.0.21 head.
 
 1. As the VM operator, run `sudo bash deploy/demo-host/bootstrap.sh install`. This checks the host, installs the pinned k3s release, creates the platform namespaces and policies, provisions secrets, and writes the deployer kubeconfig for the invoking user.
-2. In the Tailscale admin console, grant `group:operator` access to `tag:kgi` on TCP 30300 and 443. Keep public access closed.
+2. In the Tailscale admin console, grant `group:operator` access to `tag:kgi` on TCP 30300 and 443. Keep public access closed. The grant matches user-owned devices only: a tagged device acts as its tag, not as its user, so it cannot open Grafana through this grant. Browse from a user-owned device, or use the Cloudflare link below.
 3. As the deployer identity, run `bash deploy/demo-host/deploy.sh deploy` with `KUBECONFIG=~/.kube/config`. `status` shows the recorded refs; `rollback` reapplies the previous ref, or the current ref after a failed deploy. Rollback affects workloads only: it does not prune objects added later or undo schema/data changes. Keep schema changes expand-only; use a database restore for destructive data or schema mistakes.
 4. The operator runs `sudo bash deploy/demo-host/bootstrap.sh check` and reviews the PASS/FAIL output. Renew the deployer token before each demo with `sudo bash deploy/demo-host/bootstrap.sh renew-token`.
 5. The operator logs in to Grafana and creates a Viewer account for the friend. Give that password to him directly; do not grant admin access before a contract.

@@ -14,6 +14,14 @@ IP = '100.100.1.2'
 CONFIG = {'TCP': {'443': {'HTTPS': True}}, 'Web': {NAME + ':443': {'Handlers': {'/': {'Proxy': 'http://' + IP + ':30300'}}}}}
 
 
+def test_readme_tagged_devices_note():
+    readme = (HOST / 'README.md').read_text()
+    lines = [line for line in readme.splitlines() if line.startswith('2. ') and 'grant `group:operator` ' in line]
+    assert len(lines) == 1
+    assert 'The grant matches user-owned devices only: a tagged device acts as its tag, not as its user, so it cannot open Grafana through this grant. Browse from a user-owned device, or use the Cloudflare link below.' in lines[0]
+    assert set(re.findall(r'\btag:[A-Za-z0-9_-]+', readme)) == {'tag:kgi'}
+
+
 def setup(tmp_path, **overrides):
     env, bindir = shell_env(tmp_path, NAME=NAME, TAIL_IP=IP, CONFIG=json.dumps(CONFIG), DNS=NAME + '.', DOMAINS=json.dumps([NAME]), CURL_RESULT='200 2 gzip', **overrides)
     write_stub(bindir / 'tailscale', r'''printf 'tailscale %s\n' "$*" >> "$CALL_LOG"
