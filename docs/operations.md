@@ -57,6 +57,8 @@ Run the SQL integration tests with `make test-sql`.
 | Row counts | `kubectl -n stock-demo exec stock-demo-pg-0 -- psql -U stockdemo -d stockdemo -c 'select count(*) from daily_bar'` |
 | Live metrics | `kubectl -n stock-demo port-forward svc/stock-demo-live 8000` then `curl localhost:8000/metrics` |
 
+For the Cloudflare link live check with a viewer, follow `docs/friend-session-runbook.md`.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
